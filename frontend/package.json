@@ -1,0 +1,32 @@
+{
+  "name": "mempool-dapp",
+  "version": "1.0.0",
+  "description": "Mempool DApp (Hardhat + Backend + Frontend)",
+  "main": "index.js",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "compile": "hardhat compile",
+    "node": "hardhat node",
+    "deploy:localhost": "hardhat run scripts/deploy_all.js --network localhost",
+    "test": "hardhat test",
+    "start:frontend": "cd frontend && npm start",
+    "start:backend": "cd backend && uvicorn main:app --reload --host 0.0.0.0 --port 8000",
+    "start:inference": "cd inference_service && python server.py"
+  },
+  "author": "you",
+  "license": "MIT",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^4.0.0",
+    "ethers": "^6.9.0",
+    "hardhat": "^2.20.1"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "dependencies": {
+    "next": "^14.2.33",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}

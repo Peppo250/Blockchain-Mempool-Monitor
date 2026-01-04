@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+web3==6.0.0
+python-dotenv
+requests
+passlib[bcrypt]
+python-jose
+eth-account
