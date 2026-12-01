@@ -55,6 +55,9 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .banner { padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; border: 1px solid; }
 .banner.error, .error { color: var(--danger); border-color: var(--danger); }
 .banner.warn { color: var(--warn); border-color: var(--warn); }
+.banner.info { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); font-size: 13px; }
+.divider { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
 .error { font-size: 13px; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }

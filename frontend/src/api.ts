@@ -15,7 +15,7 @@ export interface Proposal {
   required: number; action: string | null; target: string | null; confirmed_by: string[];
 }
 export interface ChainConfig {
-  chainId: number; blockNumber: number; threshold: number; simulationEnabled: boolean; autoProposeBan: boolean;
+  chainId: number; blockNumber: number; threshold: number; simulationEnabled: boolean; autoProposeBan: boolean; demo?: boolean;
   multisig: { address: string; owners: string[]; required: number; abi: unknown[] };
   alertManager: { address: string; abi: unknown[]; alertsCount: number };
   operator: { address: string | null; isOwner: boolean; isReporter: boolean };

@@ -4,6 +4,8 @@ import asyncio
 import itertools
 import logging
 import random
+import secrets
+from pathlib import Path
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from typing import Annotated, Literal, Optional
@@ -12,6 +14,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from web3 import Web3
 
@@ -83,8 +86,13 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
     login_limiter = security.RateLimiter(s.login_max_attempts, s.login_window_seconds)
     run_monitor = s.monitor_enabled if start_monitor is None else start_monitor
     sim_counter = itertools.count()
+    demo_limiter = security.RateLimiter(30, 300)
+    sim_limiter = security.RateLimiter(s.sim_rate_per_minute, 60)
 
     _bootstrap_admin(s, db)
+    if s.demo_mode and not db.get_user(DEMO_USER):
+        # random password nobody knows: the account is only reachable through /auth/demo
+        db.create_user(DEMO_USER, security.hash_password(secrets.token_urlsafe(32)), "operator")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -178,6 +186,19 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
     def me(user: Viewer):
         return user
 
+    @app.get("/auth/options")
+    def auth_options():
+        return {"demo": s.demo_mode}
+
+    @app.post("/auth/demo")
+    def demo_login(request: Request):
+        if not s.demo_mode:
+            raise HTTPException(404, "not found")
+        if not demo_limiter.hit(request.client.host if request.client else "?"):
+            raise HTTPException(429, "too many demo sessions; try again later")
+        token, exp = security.create_token(s.jwt_secret, DEMO_USER, "operator", min(s.jwt_ttl_minutes, 120))
+        return {"token": token, "role": "operator", "username": DEMO_USER, "expires_at": exp, "demo": True}
+
     # ------------------------------------------------------------ users (admin)
     @app.get("/api/users")
     def list_users(_: Admin):
@@ -200,7 +221,7 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
             info = chain.info()
         except Exception as e:
             raise HTTPException(503, f"chain unavailable: {e}")
-        return {**info, "threshold": s.threshold, "simulationEnabled": _simulation_allowed(),
+        return {**info, "threshold": s.threshold, "simulationEnabled": _simulation_allowed(), "demo": s.demo_mode,
                 "autoProposeBan": s.auto_propose_ban}
 
     @app.get("/api/alerts")
@@ -252,14 +273,18 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
             return False
 
     @app.post("/api/simulate")
-    def simulate(req: SimulateReq, user: Admin):
+    def simulate(req: SimulateReq, user: Operator):
+        if user["role"] != "admin" and not s.demo_mode:
+            raise HTTPException(403, "admin role required")
+        if not sim_limiter.hit("global"):
+            raise HTTPException(429, "simulation rate limit reached; wait a minute")
         if not _simulation_allowed():
             raise HTTPException(403, "simulation disabled (requires ENABLE_SIMULATION=true, SIM_PKS and a local chain)")
         victim = Web3.to_checksum_address("0x" + "11" * 20)
         senders = [chain.sender_cached(pk) for pk in s.sim_pks]
         sent = []
         for _ in range(req.count):
-            snd = senders[next(sim_counter) % len(senders)]
+            snd = _fresh_attacker() or senders[next(sim_counter) % len(senders)]
             if req.type == "high_value":
                 tx = {"to": victim, "value": Web3.to_wei(75, "ether"), "data": b""}
             elif req.type == "unlimited_approval":
@@ -272,6 +297,16 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
             sent.append(_send_raw(snd, tx))
         log.warning("user=%s ran simulation %s x%d", user["username"], req.type, req.count)
         return {"sent": sent}
+
+    def _fresh_attacker():
+        """On a Hardhat chain, mint a brand-new funded account per simulation so every click shows the
+        full catch -> propose -> ban flow instead of 'already banned'. Returns None on other dev chains."""
+        try:
+            snd = chain.sender_for("0x" + secrets.token_hex(32))
+            chain.w3.provider.make_request("hardhat_setBalance", [snd.address, hex(Web3.to_wei(1000, "ether"))])
+            return snd
+        except Exception:
+            return None
 
     def _send_raw(snd, tx: dict) -> str:
         w3 = chain.w3
@@ -304,7 +339,14 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
         return StreamingResponse(gen(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
+    # ------------------------------------------------------------ built UI (single-container deploys)
+    if s.static_dir and Path(s.static_dir, "index.html").is_file():
+        app.mount("/", StaticFiles(directory=s.static_dir, html=True), name="ui")
+
     return app
+
+
+DEMO_USER = "demo"
 
 
 def _bootstrap_admin(s: Settings, db: Database) -> None:

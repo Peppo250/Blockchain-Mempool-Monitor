@@ -1,0 +1,18 @@
+# Render Blueprint: one free web service running the whole public demo (see Dockerfile.render).
+# Free instances sleep after ~15 min without traffic; the next visit cold-starts a fresh demo (~1 min).
+services:
+  - type: web
+    name: mempool-monitor-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: BOOTSTRAP_ADMIN_PASSWORD   # admin login for you; read it in the Render dashboard
+        generateValue: true
+      - key: DEMO_MODE
+        value: "true"

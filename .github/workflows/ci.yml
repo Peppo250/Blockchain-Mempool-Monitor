@@ -47,3 +47,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: DEMO_ADMIN_PASSWORD=ci-only-password docker compose build
+      - run: docker build -f Dockerfile.render -t mempool-demo .

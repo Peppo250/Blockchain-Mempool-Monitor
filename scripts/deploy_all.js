@@ -16,6 +16,25 @@ const LOCAL = ["hardhat", "localhost"].includes(hre.network.name);
 
 async function main() {
   const { ethers } = hre;
+  // A local node in interval-mining mode would make every deploy tx wait for the next block.
+  // Mine instantly while deploying, then hand control back to interval mining.
+  let restoreIntervalMining = false;
+  if (LOCAL) {
+    try {
+      if (!(await hre.network.provider.send("hardhat_getAutomine"))) {
+        await hre.network.provider.send("evm_setAutomine", [true]);
+        restoreIntervalMining = true;
+      }
+    } catch { /* not a Hardhat node */ }
+  }
+  try {
+    await deploy(ethers);
+  } finally {
+    if (restoreIntervalMining) await hre.network.provider.send("evm_setAutomine", [false]);
+  }
+}
+
+async function deploy(ethers) {
   const signers = await ethers.getSigners();
   const deployer = signers[0];
   console.log(`Network: ${hre.network.name}  deployer: ${deployer.address}`);

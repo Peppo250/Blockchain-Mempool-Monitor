@@ -1,0 +1,47 @@
+# Single-container PUBLIC DEMO image (Render free tier, Fly, any 512 MB host).
+# Runs: private Hardhat chain -> contract deploy -> inference service -> backend (+ built UI) on $PORT.
+# State is ephemeral by design: every cold start is a fresh chain and an empty alert database.
+
+# ---- UI build ----
+FROM node:22-bookworm-slim AS ui
+WORKDIR /src
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+ENV VITE_API_BASE=""
+RUN npm run build
+
+# ---- Hardhat chain + compiled contracts ----
+FROM node:22-bookworm-slim AS chain
+WORKDIR /app/chain
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY hardhat.config.js ./
+COPY contracts ./contracts
+COPY scripts ./scripts
+RUN npx hardhat compile
+
+# ---- runtime ----
+FROM python:3.12-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10 \
+    HARDHAT_DISABLE_TELEMETRY_PROMPT=true
+COPY --from=chain /usr/local/bin/node /usr/local/bin/node
+WORKDIR /app
+COPY backend/requirements.txt backend-requirements.txt
+COPY inference_service/requirements.txt inference-requirements.txt
+RUN pip install -r backend-requirements.txt -r inference-requirements.txt
+
+COPY --from=chain /app/chain /app/chain
+COPY inference_service/features.py inference_service/rules.py inference_service/model.py \
+     inference_service/server.py inference_service/model.json /app/inference/
+COPY backend/app /app/backend/app
+COPY --from=ui /src/dist /app/ui
+COPY scripts/render-entrypoint.sh /app/entrypoint.sh
+
+RUN useradd --create-home --uid 10001 app \
+ && mkdir -p /app/backend/artifacts /app/backend/data \
+ && chown -R app:app /app/backend /app/chain \
+ && chmod +x /app/entrypoint.sh
+USER app
+EXPOSE 10000
+CMD ["/app/entrypoint.sh"]

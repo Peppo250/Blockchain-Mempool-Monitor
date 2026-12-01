@@ -26,6 +26,14 @@ function Login({ onLogin }: { onLogin: (s: Session) => void }) {
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState(false);
+  useEffect(() => { api<{ demo: boolean }>("/auth/options", null).then((o) => setDemo(o.demo)).catch(() => {}); }, []);
+  const tryDemo = async () => {
+    setBusy(true); setErr(null);
+    try { onLogin(await api<Session>("/auth/demo", null, { method: "POST" })); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : "Cannot reach the backend"); }
+    finally { setBusy(false); }
+  };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null);
     try { onLogin(await api<Session>("/auth/login", null, { method: "POST", body: JSON.stringify({ username, password }) })); }
@@ -40,7 +48,14 @@ function Login({ onLogin }: { onLogin: (s: Session) => void }) {
         <label>Username<input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required /></label>
         <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
         {err && <div className="error" role="alert">{err}</div>}
-        <button className="primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <button className={demo ? "" : "primary"} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        {demo && (
+          <>
+            <div className="divider"><span>or</span></div>
+            <button type="button" className="primary" disabled={busy} onClick={tryDemo}>Try the live demo</button>
+            <p className="muted small">Public demo on a private test chain. Simulate attacks and watch them get caught, scored and banned. Resets when idle.</p>
+          </>
+        )}
       </form>
     </main>
   );
@@ -124,6 +139,13 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
         </div>
       </header>
 
+      {cfg?.demo && (
+        <div className="banner info">
+          Public demo: a private Hardhat chain runs inside the server, so nothing touches a real network. Press a
+          <strong> Simulate attack</strong> button and watch the live feed. Bans execute automatically here; in
+          production, human multisig owners confirm them from their wallets.
+        </div>
+      )}
       {loadErr && <div className="banner error">Backend problem: {loadErr}</div>}
       {stats && !stats.monitor.running && <div className="banner warn">Mempool monitor is not running.</div>}
 
@@ -158,7 +180,7 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
           </section>
         )}
 
-        {role === "admin" && cfg?.simulationEnabled && (
+        {(role === "admin" || cfg?.demo) && cfg?.simulationEnabled && (
           <section className="card">
             <h2>Simulate attack <span className="muted small">local chain only</span></h2>
             <Simulate token={token} onDone={(m, ok) => notify(ok ? "ok" : "err", m)} />

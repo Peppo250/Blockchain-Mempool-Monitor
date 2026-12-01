@@ -71,6 +71,12 @@ class Settings:
     # http
     cors_origins: list[str] = field(default_factory=lambda: _list("CORS_ORIGINS") or ["http://localhost:5173", "http://127.0.0.1:5173"])
 
+    # public demo (hosted showcase): one-click login as an operator-level "demo" user
+    demo_mode: bool = field(default_factory=lambda: _bool("DEMO_MODE", False))
+    sim_rate_per_minute: int = field(default_factory=lambda: int(os.getenv("SIM_RATE_PER_MINUTE", "20")))
+    # serve the built frontend from the backend (single-container deployments)
+    static_dir: str = field(default_factory=lambda: os.getenv("STATIC_DIR", ""))
+
     # dev only
     enable_simulation: bool = field(default_factory=lambda: _bool("ENABLE_SIMULATION", False))
     sim_pks: list[str] = field(default_factory=lambda: _list("SIM_PKS"))

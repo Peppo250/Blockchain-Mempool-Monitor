@@ -108,3 +108,35 @@ def test_dev_generates_ephemeral_secret():
     s = Settings(); s.app_env = "development"; s.jwt_secret = ""
     s.validate()
     assert len(s.jwt_secret) >= 32
+
+
+def test_demo_login_disabled_by_default(client):
+    assert client.get("/auth/options").json() == {"demo": False}
+    assert client.post("/auth/demo").status_code == 404
+
+
+def test_demo_mode(settings, chain, scorer):
+    from fastapi.testclient import TestClient
+    from app.main import create_app
+    settings.demo_mode = True
+    with TestClient(create_app(settings, chain=chain, scorer=scorer, start_monitor=False)) as c:
+        assert c.get("/auth/options").json() == {"demo": True}
+        r = c.post("/auth/demo")
+        assert r.status_code == 200 and r.json()["role"] == "operator"
+        h = {"Authorization": f"Bearer {r.json()['token']}"}
+        assert c.get("/auth/me", headers=h).json()["username"] == "demo"
+        assert c.get("/api/users", headers=h).status_code == 403          # no user management
+        assert c.post("/api/proposals", json={"address": ATTACKER}, headers=h).status_code == 200
+        # simulation reaches the local-chain/keys check (not the role check) for demo users
+        assert c.post("/api/simulate", json={}, headers=h).json()["detail"].startswith("simulation disabled")
+
+
+def test_serves_static_ui(settings, chain, scorer, tmp_path):
+    from fastapi.testclient import TestClient
+    from app.main import create_app
+    (tmp_path / "ui").mkdir()
+    (tmp_path / "ui" / "index.html").write_text("<h1>ui</h1>")
+    settings.static_dir = str(tmp_path / "ui")
+    with TestClient(create_app(settings, chain=chain, scorer=scorer, start_monitor=False)) as c:
+        assert "<h1>ui</h1>" in c.get("/").text
+        assert c.get("/health").json() == {"status": "ok"}           # API routes still win
