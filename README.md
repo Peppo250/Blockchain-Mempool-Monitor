@@ -3,9 +3,38 @@
 Catch suspicious Ethereum transactions **while they are still pending**, explain why they look dangerous,
 record every alert in an on-chain audit trail, and ban the sender only after an **M-of-N multisig** agrees.
 
-**Live demo: https://blockchain.porchezhian.in**. Click *Try the live demo*, launch an attack and
-watch it go from the mempool to a ban in about 10 seconds. It runs on a private test chain, so no real
-funds are involved. The free instance sleeps when idle, so the first load can take up to a minute.
+**Live demo: https://blockchain.porchezhian.in** (mirror: https://mempool-monitor-demo.onrender.com).
+Click *Try the live demo*, launch an attack and watch it go from the mempool to a ban in about 10 seconds.
+It runs on a private test chain, so no real funds are involved. The free instance sleeps when idle, so
+the first load can take up to a minute.
+
+![Dashboard after all six demo scenarios](docs/screenshots/dashboard.png)
+
+## Results at a glance
+
+The risk model is trained on **real labelled phishing transactions** (PTXPhish, NDSS 2025) plus random
+mainnet traffic, and evaluated on scammers it never saw in training:
+
+| | v1 (synthetic data) | **v2 (real data)** |
+|---|---|---|
+| ROC-AUC on real transactions | 0.41 (worse than chance) | **0.982** (95% CI 0.957 – 0.998) |
+| PR-AUC | 0.17 | **0.950** (0.903 – 0.984) |
+| Phishing caught, **review tier** (1% false alarms on mainnet traffic) | n/a | **90%** (82 – 96%) |
+| Phishing caught, **act tier** (0.1% false alarms) | 4.5% at 7.8% false alarms | **49%** (33 – 71%) |
+| Rules that fire on real phishing | 0 of 7 | measured; only low-false-alarm rules may alert alone |
+
+The same six scenarios run on the live demo, replaying the median profile of each real category:
+
+| Demo scenario | Real category | Score | Outcome |
+|---|---|---|---|
+| Approval drain | PTXPhish *Approve* drains | 0.996 | **Banned** (the scammer) |
+| Fake `claim()` airdrop | *Airdrop / Wallet function* | 0.999 | **Banned** (the scam contract, not the victim) |
+| Free NFT order fill | *Free buy order* | 0.987 | Needs review |
+| Address poisoning | *Zero value transfer* | 0.62 | Needs review |
+| Normal payment | random mainnet traffic | 0.001 | Allowed |
+| Token transfer | random mainnet traffic | 0.059 | Allowed |
+
+Details, per-category recall and how to reproduce: [Detection model](#detection-model).
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Peppo250/Blockchain-Mempool-Monitor)
 
@@ -13,6 +42,8 @@ funds are involved. The free instance sleeps when idle, so the first load can ta
 
 ## Contents
 
+- [Results at a glance](#results-at-a-glance)
+- [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [Detection model](#detection-model)
 - [Quick start](#quick-start)
@@ -23,6 +54,16 @@ funds are involved. The free instance sleeps when idle, so the first load can ta
 - [Deployment](#deployment)
 - [Limitations](#limitations)
 - [Tests](#tests)
+
+## Screenshots
+
+| Landing page | Attack lab with the live pipeline tracker |
+|---|---|
+| ![Landing page](docs/screenshots/landing.png) | ![Attack lab](docs/screenshots/attack-lab.png) |
+
+| Why an alert fired | Mobile, dark mode |
+|---|---|
+| ![Alert detail: score breakdown, reasons and suspect](docs/screenshots/alert-detail.png) | ![Mobile dark mode](docs/screenshots/mobile-dark.png) |
 
 ## How it works
 
