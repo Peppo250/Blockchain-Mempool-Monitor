@@ -1,32 +1,21 @@
 {
-  "name": "mempool-dapp",
+  "name": "blockchain-mempool-monitor",
   "version": "1.0.0",
-  "description": "Mempool DApp (Hardhat + Backend + Frontend)",
-  "main": "index.js",
+  "private": true,
+  "description": "Smart contracts (Hardhat) for the Blockchain Mempool Monitor: MultiSigWallet-governed AlertManager.",
+  "license": "MIT",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
     "compile": "hardhat compile",
+    "test": "hardhat test",
+    "coverage": "hardhat coverage",
     "node": "hardhat node",
     "deploy:localhost": "hardhat run scripts/deploy_all.js --network localhost",
-    "test": "hardhat test",
-    "start:frontend": "cd frontend && npm start",
-    "start:backend": "cd backend && uvicorn main:app --reload --host 0.0.0.0 --port 8000",
-    "start:inference": "cd inference_service && python server.py"
+    "deploy:sepolia": "hardhat run scripts/deploy_all.js --network sepolia"
   },
-  "author": "you",
-  "license": "MIT",
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^4.0.0",
-    "ethers": "^6.9.0",
-    "hardhat": "^2.20.1"
-  },
-  "keywords": [],
-  "type": "commonjs",
-  "dependencies": {
-    "next": "^16.0.1",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "dotenv": "^16.4.5",
+    "ethers": "^6.13.4",
+    "hardhat": "^2.22.17"
   }
 }

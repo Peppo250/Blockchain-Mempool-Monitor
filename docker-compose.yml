@@ -1,0 +1,70 @@
+# Full LOCAL DEMO stack: Hardhat chain -> deploy contracts -> inference -> backend -> UI on http://localhost:8080
+#
+#   DEMO_ADMIN_PASSWORD='choose-a-long-password' docker compose up --build
+#
+# The private keys below are Hardhat's PUBLIC test keys (accounts 0, 1, 5, 6). They hold value on no
+# real network, and the backend refuses simulation / dev auto-confirm keys on any non-local chain.
+# For production see README.md ("Deploying to a real network").
+
+x-hardhat-keys:
+  operator: &operator_pk "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+  owner2: &owner2_pk "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
+  sims: &sim_pks "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba,0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e"
+
+services:
+  chain:
+    build: { context: ., dockerfile: Dockerfile.hardhat }
+    environment:
+      HARDHAT_MINING_INTERVAL_MS: "4000"
+    ports: ["8545:8545"]
+    healthcheck:
+      test: ["CMD", "node", "scripts/healthcheck.js"]
+      interval: 3s
+      retries: 30
+
+  deployer:
+    build: { context: ., dockerfile: Dockerfile.hardhat }
+    command: ["npx", "hardhat", "run", "scripts/deploy_all.js", "--network", "localhost"]
+    environment:
+      LOCAL_RPC_URL: http://chain:8545
+      ARTIFACTS_OUT_DIR: /artifacts
+    volumes: [artifacts:/artifacts]
+    depends_on: { chain: { condition: service_healthy } }
+    restart: "no"
+
+  inference:
+    build: ./inference_service
+    environment:
+      LOG_LEVEL: INFO
+
+  backend:
+    build: ./backend
+    environment:
+      APP_ENV: development
+      RPC_URL: http://chain:8545
+      ARTIFACTS_PATH: /artifacts/contracts.json
+      INFERENCE_URL: http://inference:9000/predict
+      DB_PATH: /app/data/db.sqlite
+      OPERATOR_PK: *operator_pk
+      DEV_AUTO_CONFIRM_PKS: *owner2_pk
+      ENABLE_SIMULATION: "true"
+      SIM_PKS: *sim_pks
+      BOOTSTRAP_ADMIN_USERNAME: admin
+      BOOTSTRAP_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:?set DEMO_ADMIN_PASSWORD (12+ chars)}
+      CORS_ORIGINS: http://localhost:8080
+      POLL_INTERVAL: "0.5"
+    volumes:
+      - artifacts:/artifacts:ro
+      - backend-data:/app/data
+    depends_on:
+      deployer: { condition: service_completed_successfully }
+      inference: { condition: service_healthy }
+
+  frontend:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: { backend: { condition: service_healthy } }
+
+volumes:
+  artifacts:
+  backend-data:

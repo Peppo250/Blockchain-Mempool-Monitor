@@ -1,8 +1,7 @@
-fastapi
-uvicorn[standard]
-web3==6.0.0
-python-dotenv
-requests
-passlib[bcrypt]
-python-jose
-eth-account
+fastapi>=0.115,<1
+uvicorn[standard]>=0.32,<1
+web3>=7.6,<8
+python-dotenv>=1.0,<2
+httpx>=0.27,<1
+PyJWT>=2.9,<3
+bcrypt>=4.2,<6
