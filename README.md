@@ -3,7 +3,7 @@
 Catch suspicious Ethereum transactions **while they are still pending**, explain why they look dangerous,
 record every alert in an on-chain audit trail, and ban the sender only after an **M-of-N multisig** agrees.
 
-**Live demo: https://blockchain.porchezhian.in** (mirror: https://mempool-monitor-demo.onrender.com).
+**Live demo: https://blockchain.porchezhian.in**
 Click *Try the live demo*, launch an attack and watch it go from the mempool to a ban in about 10 seconds.
 It runs on a private test chain, so no real funds are involved. The free instance sleeps when idle, so
 the first load can take up to a minute.
