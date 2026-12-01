@@ -368,4 +368,4 @@ Docker image, including the demo image.
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).
