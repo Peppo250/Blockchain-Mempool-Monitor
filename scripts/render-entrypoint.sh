@@ -16,7 +16,7 @@ export OPERATOR_PK DEV_AUTO_CONFIRM_PKS SIM_PKS
 echo "[boot] starting hardhat node"
 cd /app/chain
 NODE_OPTIONS="--max-old-space-size=${HARDHAT_HEAP_MB:-192}" \
-HARDHAT_MINING_INTERVAL_MS="${HARDHAT_MINING_INTERVAL_MS:-3000}" \
+HARDHAT_MINING_INTERVAL_MS="${HARDHAT_MINING_INTERVAL_MS:-2000}" \
   node_modules/.bin/hardhat node --hostname 127.0.0.1 --port 8545 > /tmp/hardhat.log 2>&1 &
 
 python - <<'PY'

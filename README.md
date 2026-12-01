@@ -41,7 +41,8 @@ in the mempool long enough to be caught.
 `render.yaml` + `Dockerfile.render` package the whole system into **one free web service**: a private
 Hardhat chain, the contract deploy, the inference service and the backend, which also serves the UI.
 Visitors click **Try the live demo** (an operator-level account that can't manage users), fire simulated
-attacks and watch each one get scored, recorded on-chain, proposed and banned. Every simulation uses a
+attacks (plus a normal payment as a control that should pass) and follow each one through a live
+pipeline tracker: scored, recorded on-chain, proposed and banned. Every simulation uses a
 fresh, funded attacker account, so each click shows the full flow.
 
 - Boots in about 10 s and uses about 170 MB of the 512 MB free instance (measured under a 512 MB cap).

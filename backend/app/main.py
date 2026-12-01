@@ -61,7 +61,7 @@ class ScoreReq(BaseModel):
 
 
 class SimulateReq(BaseModel):
-    type: Literal["high_value", "unlimited_approval", "exploit_like"] = "high_value"
+    type: Literal["high_value", "unlimited_approval", "exploit_like", "benign"] = "high_value"
     count: int = Field(1, ge=1, le=5)
 
 
@@ -285,7 +285,10 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
         sent = []
         for _ in range(req.count):
             snd = _fresh_attacker() or senders[next(sim_counter) % len(senders)]
-            if req.type == "high_value":
+            if req.type == "benign":  # control case: an ordinary small payment that should NOT be flagged
+                tx = {"to": victim, "value": Web3.to_wei(0.05, "ether"), "data": b"", "gas": 21000,
+                      "gasPrice": Web3.to_wei(20, "gwei")}
+            elif req.type == "high_value":
                 tx = {"to": victim, "value": Web3.to_wei(75, "ether"), "data": b""}
             elif req.type == "unlimited_approval":
                 spender = victim[2:].lower().rjust(64, "0")

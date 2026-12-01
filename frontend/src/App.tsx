@@ -1,87 +1,59 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { formatEther, isAddress } from "ethers";
 import {
   api, ApiError, loadSession, saveSession, subscribe,
   type Alert, type ChainConfig, type Proposal, type Session, type Stats, type StreamEvent,
 } from "./api";
 import { connectWallet, errorMessage, multisigCall, type Wallet } from "./wallet";
+import { ago, eth, ruleLabel, severity, short, statusLabel } from "./format";
+import { buildRuns, type AttackType, type Launch } from "./pipeline";
+import { Github, Logo } from "./icons";
+import { Landing, REPO_URL } from "./components/Landing";
+import { AttackLab } from "./components/AttackLab";
+import { AlertDrawer } from "./components/AlertDrawer";
+import { Feed } from "./components/Feed";
+import { Governance } from "./components/Governance";
 
-const short = (a?: string | null, n = 6) => (a ? `${a.slice(0, n)}…${a.slice(-4)}` : "—");
-const ago = (unix: number) => {
-  const s = Math.max(0, Math.round(Date.now() / 1000 - unix));
-  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`;
-};
-const eth = (wei: string) => { try { return `${Number(formatEther(BigInt(wei))).toLocaleString(undefined, { maximumFractionDigits: 4 })} ETH`; } catch { return wei; } };
 const REFRESH_ON = new Set(["alert", "alert_recorded", "alert_error", "proposal_submitted", "proposal_confirmed", "proposal_executed"]);
+const MAX_EVENTS = 400;
+const MAX_RUNS = 4;
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(loadSession);
   const logout = useCallback(() => { saveSession(null); setSession(null); }, []);
-  if (!session) return <Login onLogin={(s) => { saveSession(s); setSession(s); }} />;
+  if (!session) return <Landing onLogin={(s) => { saveSession(s); setSession(s); }} />;
   return <Dashboard session={session} onLogout={logout} />;
-}
-
-function Login({ onLogin }: { onLogin: (s: Session) => void }) {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [demo, setDemo] = useState(false);
-  useEffect(() => { api<{ demo: boolean }>("/auth/options", null).then((o) => setDemo(o.demo)).catch(() => {}); }, []);
-  const tryDemo = async () => {
-    setBusy(true); setErr(null);
-    try { onLogin(await api<Session>("/auth/demo", null, { method: "POST" })); }
-    catch (e) { setErr(e instanceof ApiError ? e.message : "Cannot reach the backend"); }
-    finally { setBusy(false); }
-  };
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setErr(null);
-    try { onLogin(await api<Session>("/auth/login", null, { method: "POST", body: JSON.stringify({ username, password }) })); }
-    catch (e) { setErr(e instanceof ApiError ? e.message : "Cannot reach the backend"); }
-    finally { setBusy(false); }
-  };
-  return (
-    <main className="login">
-      <form className="card login-card" onSubmit={submit}>
-        <h1>Mempool Monitor</h1>
-        <p className="muted">Sign in to view alerts and govern bans.</p>
-        <label>Username<input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required /></label>
-        <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-        {err && <div className="error" role="alert">{err}</div>}
-        <button className={demo ? "" : "primary"} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        {demo && (
-          <>
-            <div className="divider"><span>or</span></div>
-            <button type="button" className="primary" disabled={busy} onClick={tryDemo}>Try the live demo</button>
-            <p className="muted small">Public demo on a private test chain. Simulate attacks and watch them get caught, scored and banned. Resets when idle.</p>
-          </>
-        )}
-      </form>
-    </main>
-  );
 }
 
 function Dashboard({ session, onLogout }: { session: Session; onLogout: () => void }) {
   const { token, role } = session;
   const [cfg, setCfg] = useState<ChainConfig | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [alerts, setAlerts] = useState<Alert[] | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
-  const [feed, setFeed] = useState<StreamEvent[]>([]);
+  const [events, setEvents] = useState<StreamEvent[]>([]);
   const [live, setLive] = useState(false);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [toast, setToast] = useState<{ kind: "ok" | "err"; msg: string } | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [launches, setLaunches] = useState<Launch[]>([]);
+  const [launching, setLaunching] = useState<AttackType | null>(null);
+  const [openAlert, setOpenAlert] = useState<Alert | null>(null);
   const refreshTimer = useRef<number | null>(null);
+  const toastTimer = useRef<number | null>(null);
+  const launchSeq = useRef(0);
 
-  const notify = (kind: "ok" | "err", msg: string) => { setToast({ kind, msg }); window.setTimeout(() => setToast(null), 5000); };
+  const notify = useCallback((kind: "ok" | "err", msg: string) => {
+    setToast({ kind, msg });
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 5000);
+  }, []);
 
   const refresh = useCallback(async () => {
     // Each panel updates as soon as its own request lands; one slow chain read never blanks the page.
     const load = <T,>(path: string, set: (v: T) => void) => api<T>(path, token).then(set);
     const results = await Promise.allSettled([
       load<ChainConfig>("/api/config", setCfg), load<Stats>("/api/stats", setStats),
-      load<Alert[]>("/api/alerts?limit=100", setAlerts), load<Proposal[]>("/api/proposals?limit=30", setProposals),
+      load<Alert[]>("/api/alerts?limit=100", setAlerts), load<Proposal[]>("/api/proposals?limit=20", setProposals),
     ]);
     const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => r.reason);
     if (failed.some((e) => e instanceof ApiError && e.status === 401)) return onLogout();
@@ -90,28 +62,42 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
 
   const scheduleRefresh = useCallback(() => {
     if (refreshTimer.current) return;
-    refreshTimer.current = window.setTimeout(() => { refreshTimer.current = null; void refresh(); }, 400);
+    refreshTimer.current = window.setTimeout(() => { refreshTimer.current = null; void refresh(); }, 500);
   }, [refresh]);
 
   useEffect(() => { void refresh(); const t = window.setInterval(refresh, 15000); return () => window.clearInterval(t); }, [refresh]);
   useEffect(() => subscribe(token, (e) => {
-    setFeed((f) => [e, ...f].slice(0, 200));
+    setEvents((f) => [e, ...f].slice(0, MAX_EVENTS));
     if (REFRESH_ON.has(e.event)) scheduleRefresh();
   }, setLive), [token, scheduleRefresh]);
   useEffect(() => {
-    const ms = session.expires_at * 1000 - Date.now();
-    const t = window.setTimeout(onLogout, Math.max(0, ms));
+    const t = window.setTimeout(onLogout, Math.max(0, session.expires_at * 1000 - Date.now()));
     return () => window.clearTimeout(t);
   }, [session.expires_at, onLogout]);
 
+  const threshold = cfg?.threshold ?? 0.8;
+  const required = cfg?.multisig.required ?? 2;
+  const runs = useMemo(() => buildRuns(launches, events, threshold, required).reverse(), [launches, events, threshold, required]);
   const isOwner = useMemo(
-    () => !!(wallet && cfg?.multisig.owners.some((o) => o.toLowerCase() === wallet.address.toLowerCase())),
-    [wallet, cfg],
-  );
+    () => !!(wallet && cfg?.multisig.owners.some((o) => o.toLowerCase() === wallet.address.toLowerCase())), [wallet, cfg]);
   const wrongChain = !!(wallet && cfg && wallet.chainId !== cfg.chainId);
+  const canSimulate = !!cfg?.simulationEnabled && (role === "admin" || !!cfg?.demo);
+  const canPropose = role === "operator" || role === "admin";
+
+  const launch = async (type: AttackType) => {
+    const id = ++launchSeq.current;
+    setLaunching(type);
+    setLaunches((l) => [...l, { id, type, hash: null, at: Date.now() }].slice(-MAX_RUNS));
+    try {
+      const r = await api<{ sent: string[] }>("/api/simulate", token, { method: "POST", body: JSON.stringify({ type, count: 1 }) });
+      setLaunches((l) => l.map((x) => (x.id === id ? { ...x, hash: r.sent[0] ?? null } : x)));
+    } catch (e) {
+      setLaunches((l) => l.map((x) => (x.id === id ? { ...x, error: errorMessage(e) } : x)));
+      notify("err", errorMessage(e));
+    } finally { setLaunching(null); }
+  };
 
   const onConnect = async () => { try { setWallet(await connectWallet()); } catch (e) { notify("err", errorMessage(e)); } };
-
   const onMultisig = async (fn: "confirmTransaction" | "executeTransaction" | "revokeConfirmation", id: number) => {
     if (!wallet || !cfg) return;
     try {
@@ -124,96 +110,97 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className={`dot ${live ? "on" : "off"}`} title={live ? "Live stream connected" : "Stream disconnected"} />
+          <Logo width={26} height={26} />
           <strong>Mempool Monitor</strong>
-          {cfg && <span className="muted small">chain {cfg.chainId} · block {cfg.blockNumber} · threshold {cfg.threshold}</span>}
+          {cfg && <span className="chip">chain {cfg.chainId}{cfg.demo ? " · private demo chain" : ""}</span>}
         </div>
-        <div className="row">
-          {wallet ? (
-            <span className={`pill ${isOwner ? "ok" : ""}`} title={wallet.address}>
-              {short(wallet.address)} {isOwner ? "· owner" : "· not an owner"}{wrongChain ? " · wrong network" : ""}
+        <div className="row wrap">
+          {!cfg?.demo && (wallet ? (
+            <span className={`chip ${isOwner ? "ok" : ""}`} title={wallet.address}>
+              {short(wallet.address)} · {isOwner ? "owner" : "not an owner"}{wrongChain ? " · wrong network" : ""}
             </span>
-          ) : <button onClick={onConnect}>Connect wallet</button>}
-          <span className="pill">{session.username} · {role}</span>
-          <button className="ghost" onClick={onLogout}>Sign out</button>
+          ) : <button onClick={onConnect}>Connect wallet</button>)}
+          <a className="icon-btn" href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Source on GitHub" title="Source on GitHub"><Github /></a>
+          <span className="chip">{session.username} · {role}</span>
+          <button className="ghost" onClick={onLogout}>{cfg?.demo && session.username === "demo" ? "Exit demo" : "Sign out"}</button>
         </div>
       </header>
 
       {cfg?.demo && (
         <div className="banner info">
-          Public demo: a private Hardhat chain runs inside the server, so nothing touches a real network. Press a
-          <strong> Simulate attack</strong> button and watch the live feed. Bans execute automatically here; in
-          production, human multisig owners confirm them from their wallets.
+          <strong>You're in the public demo.</strong> A private Hardhat chain runs inside this server, so nothing touches real funds.
+          Launch an attack and follow it through the pipeline. Here the multisig signatures come from test keys; in production, human owners sign from their own wallets.
         </div>
       )}
       {loadErr && <div className="banner error">Backend problem: {loadErr}</div>}
-      {stats && !stats.monitor.running && <div className="banner warn">Mempool monitor is not running.</div>}
+      {stats && !stats.monitor.running && <div className="banner warn">The mempool monitor is not running.</div>}
 
-      <section className="tiles">
-        <Tile label="Txs scored" value={stats?.monitor.scored} />
+      <section className="tiles" aria-label="Summary">
+        <Tile label="Transactions scored" value={stats?.monitor.scored} />
         <Tile label="Flagged" value={stats?.monitor.flagged} />
-        <Tile label="Alerts (24h)" value={stats?.last_24h} />
-        <Tile label="Banned" value={stats ? stats.by_status.banned ?? 0 : undefined} />
-        <Tile label="Monitor errors" value={stats?.monitor.errors} warn={!!stats?.monitor.errors} />
+        <Tile label="Addresses banned" value={stats ? stats.by_status.banned ?? 0 : undefined} tone="ok" />
+        <Tile label="Flag threshold" value={cfg ? cfg.threshold.toFixed(2) : undefined} hint="score needed to raise an alert" />
+        {!!stats?.monitor.errors && <Tile label="Monitor errors" value={stats.monitor.errors} tone="warn" />}
       </section>
 
-      <div className="grid">
-        <section className="card span2">
-          <h2>Alerts</h2>
-          <AlertsTable alerts={alerts} />
-        </section>
-
-        <section className="card">
-          <h2>Ban proposals <span className="muted small">{cfg ? `${cfg.multisig.required}-of-${cfg.multisig.owners.length} multisig` : ""}</span></h2>
-          <ProposalList proposals={proposals} wallet={wallet} isOwner={isOwner && !wrongChain} onAction={onMultisig} />
-        </section>
-
-        <section className="card">
-          <h2>Live feed</h2>
-          <Feed events={feed} />
-        </section>
-
-        {(role === "operator" || role === "admin") && (
-          <section className="card">
-            <h2>Manual action</h2>
-            <ManualProposal token={token} onDone={(m, ok) => { notify(ok ? "ok" : "err", m); void refresh(); }} />
-          </section>
-        )}
-
-        {(role === "admin" || cfg?.demo) && cfg?.simulationEnabled && (
-          <section className="card">
-            <h2>Simulate attack <span className="muted small">local chain only</span></h2>
-            <Simulate token={token} onDone={(m, ok) => notify(ok ? "ok" : "err", m)} />
-          </section>
-        )}
+      <div className="main-grid">
+        {canSimulate || cfg?.demo
+          ? <AttackLab runs={runs} busy={launching} onLaunch={launch}
+              disabledReason={cfg && !cfg.simulationEnabled ? "Simulation is disabled on this deployment." : null} />
+          : null}
+        <Feed events={events} live={live} />
       </div>
 
+      <section className="card" aria-labelledby="alerts-title">
+        <div className="section-head">
+          <div>
+            <h2 id="alerts-title">Alerts</h2>
+            <p className="muted small">Every transaction that crossed the threshold. Select one to see why it was flagged.</p>
+          </div>
+        </div>
+        <AlertsTable alerts={alerts} onOpen={setOpenAlert} />
+      </section>
+
+      <Governance cfg={cfg} proposals={proposals} wallet={wallet} isOwner={isOwner && !wrongChain} canPropose={canPropose}
+        token={token} onAction={onMultisig} onNotify={(m, ok) => { notify(ok ? "ok" : "err", m); void refresh(); }} />
+
+      <footer className="app-foot muted small">
+        Mempool Monitor · open source (MIT) · <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
+      </footer>
+
+      {openAlert && <AlertDrawer alert={openAlert} threshold={threshold} onClose={() => setOpenAlert(null)} />}
       {toast && <div className={`toast ${toast.kind}`} role="status">{toast.msg}</div>}
     </div>
   );
 }
 
-function Tile({ label, value, warn }: { label: string; value?: number; warn?: boolean }) {
-  return <div className={`tile ${warn ? "warn" : ""}`}><div className="muted small">{label}</div><div className="tile-value">{value ?? "—"}</div></div>;
+function Tile({ label, value, tone, hint }: { label: string; value?: number | string; tone?: "ok" | "warn"; hint?: string }) {
+  return (
+    <div className={`tile ${tone ?? ""}`} title={hint}>
+      <div className="muted small">{label}</div>
+      <div className="tile-value">{value ?? <span className="skeleton" />}</div>
+    </div>
+  );
 }
 
-function scoreClass(s: number) { return s >= 0.9 ? "sev-high" : s >= 0.7 ? "sev-mid" : "sev-low"; }
-
-function AlertsTable({ alerts }: { alerts: Alert[] }) {
-  if (!alerts.length) return <p className="muted">No alerts yet. Flagged mempool transactions will appear here.</p>;
+function AlertsTable({ alerts, onOpen }: { alerts: Alert[] | null; onOpen: (a: Alert) => void }) {
+  if (alerts === null) return <div className="skeleton-block" />;
+  if (!alerts.length) return <p className="muted empty-hint">No alerts yet. Launch an attack in the lab and it will land here within a few seconds.</p>;
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th>When</th><th>Sender</th><th>Value</th><th>Score</th><th>Reasons</th><th>Status</th></tr></thead>
+        <thead><tr><th>Detected</th><th>Sender</th><th>Value</th><th>Score</th><th>Why</th><th>Status</th></tr></thead>
         <tbody>
           {alerts.map((a) => (
-            <tr key={a.id}>
+            <tr key={a.id} tabIndex={0} className="clickable" onClick={() => onOpen(a)}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen(a))}
+              aria-label={`Alert ${a.id}, score ${a.score.toFixed(3)}, ${statusLabel(a.status)}`}>
               <td className="nowrap">{ago(a.created_at)}</td>
               <td className="mono" title={a.sender}>{short(a.sender)}</td>
               <td className="nowrap">{eth(a.value_wei)}</td>
-              <td><span className={`score ${scoreClass(a.score)}`}>{a.score.toFixed(3)}</span></td>
-              <td>{a.reasons.map((r) => <span key={r.rule} className="tag" title={r.detail}>{r.rule}</span>)}</td>
-              <td><span className={`status st-${a.status}`} title={a.error ?? undefined}>{a.status.replace("_", " ")}</span>
+              <td><ScoreCell score={a.score} /></td>
+              <td>{a.reasons.map((r) => <span key={r.rule} className="tag" title={r.detail}>{ruleLabel(r.rule)}</span>)}</td>
+              <td className="nowrap"><span className={`badge st-${a.status}`} title={a.error ?? undefined}>{statusLabel(a.status)}</span>
                 {a.proposal_id != null && <span className="muted small"> #{a.proposal_id}</span>}</td>
             </tr>
           ))}
@@ -223,105 +210,12 @@ function AlertsTable({ alerts }: { alerts: Alert[] }) {
   );
 }
 
-function ProposalList({ proposals, wallet, isOwner, onAction }: {
-  proposals: Proposal[]; wallet: Wallet | null; isOwner: boolean;
-  onAction: (fn: "confirmTransaction" | "executeTransaction" | "revokeConfirmation", id: number) => void;
-}) {
-  if (!proposals.length) return <p className="muted">No proposals.</p>;
-  const me = wallet?.address.toLowerCase();
+function ScoreCell({ score }: { score: number }) {
+  const sev = severity(score);
   return (
-    <ul className="list">
-      {proposals.map((p) => {
-        const mine = !!me && p.confirmed_by.some((a) => a.toLowerCase() === me);
-        const ready = p.confirmations >= p.required;
-        return (
-          <li key={p.id} className="prop">
-            <div>
-              <strong>#{p.id} {p.action ?? "call"}</strong> <span className="mono" title={p.target ?? p.to}>{short(p.target ?? p.to)}</span>
-              <div className="muted small">{p.executed ? "executed" : `${p.confirmations}/${p.required} confirmations`}</div>
-            </div>
-            {!p.executed && isOwner && (
-              <div className="row">
-                {!mine && <button onClick={() => onAction("confirmTransaction", p.id)}>Confirm</button>}
-                {mine && !ready && <button className="ghost" onClick={() => onAction("revokeConfirmation", p.id)}>Revoke</button>}
-                {ready && <button className="primary" onClick={() => onAction("executeTransaction", p.id)}>Execute</button>}
-              </div>
-            )}
-          </li>
-        );
-      })}
-      {!wallet && <li className="muted small">Connect an owner wallet to confirm or execute proposals.</li>}
-    </ul>
-  );
-}
-
-function Feed({ events }: { events: StreamEvent[] }) {
-  if (!events.length) return <p className="muted">Waiting for events…</p>;
-  return (
-    <ul className="feed">
-      {events.map((e, i) => {
-        const d = e.data as Record<string, string | number>;
-        const detail = e.event === "tx_scored" ? `${short(String(d.from))} → score ${d.score}`
-          : e.event === "alert" ? `${short(String(d.sender))} flagged (${Number(d.score).toFixed(3)})`
-          : d.proposal_id != null ? `proposal #${d.proposal_id}${d.target ? ` ${short(String(d.target))}` : ""}`
-          : d.error ? String(d.error).slice(0, 120) : "";
-        return (
-          <li key={`${e.ts}-${i}`} className={`ev ev-${e.event}`}>
-            <span className="muted small nowrap">{new Date(e.ts * 1000).toLocaleTimeString()}</span>
-            <span className="ev-name">{e.event.replace(/_/g, " ")}</span>
-            <span className="small">{detail}</span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function ManualProposal({ token, onDone }: { token: string; onDone: (msg: string, ok: boolean) => void }) {
-  const [address, setAddress] = useState("");
-  const [action, setAction] = useState<"ban" | "unban">("ban");
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const valid = isAddress(address);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); if (!valid) return; setBusy(true);
-    try {
-      const r = await api<{ status: string; proposal_id?: number }>("/api/proposals", token,
-        { method: "POST", body: JSON.stringify({ action, address, reason: reason || "manual" }) });
-      onDone(r.status === "noop" ? `Nothing to do: address is already ${action === "ban" ? "banned" : "not banned"}`
-        : `Proposal ${r.proposal_id ?? ""} ${r.status}`, r.status !== "noop");
-      setAddress(""); setReason("");
-    } catch (e) { onDone(errorMessage(e), false); } finally { setBusy(false); }
-  };
-  return (
-    <form className="stack" onSubmit={submit}>
-      <div className="row">
-        <select value={action} onChange={(e) => setAction(e.target.value as "ban" | "unban")} aria-label="Action">
-          <option value="ban">Ban</option><option value="unban">Unban</option>
-        </select>
-        <input className="grow mono" placeholder="0x address" value={address} onChange={(e) => setAddress(e.target.value.trim())}
-          aria-invalid={!!address && !valid} />
-      </div>
-      <input placeholder="Reason (optional)" maxLength={256} value={reason} onChange={(e) => setReason(e.target.value)} />
-      <button className="primary" disabled={!valid || busy}>{busy ? "Submitting…" : "Submit multisig proposal"}</button>
-    </form>
-  );
-}
-
-function Simulate({ token, onDone }: { token: string; onDone: (msg: string, ok: boolean) => void }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const run = async (type: string) => {
-    setBusy(type);
-    try {
-      const r = await api<{ sent: string[] }>("/api/simulate", token, { method: "POST", body: JSON.stringify({ type, count: 1 }) });
-      onDone(`Sent ${r.sent.length} ${type} tx`, true);
-    } catch (e) { onDone(errorMessage(e), false); } finally { setBusy(null); }
-  };
-  return (
-    <div className="row wrap">
-      {[["high_value", "High-value drain"], ["unlimited_approval", "Unlimited approve()"], ["exploit_like", "Exploit-like call"]].map(([k, l]) => (
-        <button key={k} disabled={!!busy} onClick={() => run(k)}>{busy === k ? "Sending…" : l}</button>
-      ))}
-    </div>
+    <span className="scorecell">
+      <span className={`score sev-${sev}`}>{score.toFixed(3)}</span>
+      <span className="minibar"><span className={`sev-bg-${sev}`} style={{ width: `${Math.min(100, score * 100)}%` }} /></span>
+    </span>
   );
 }
