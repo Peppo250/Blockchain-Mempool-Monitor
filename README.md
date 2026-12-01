@@ -14,6 +14,7 @@ funds are involved. The free instance sleeps when idle, so the first load can ta
 ## Contents
 
 - [How it works](#how-it-works)
+- [Detection model](#detection-model)
 - [Quick start](#quick-start)
 - [Components](#components)
 - [Security model](#security-model)
@@ -47,11 +48,11 @@ flowchart LR
     MP -- "new pending tx" --> MON
     MON -- "features" --> INF
     INF -- "score + reasons" --> MON
-    MON -- "score ≥ threshold" --> DB
-    MON --> W
+    MON -- "score ≥ review threshold" --> DB
+    MON -- "score ≥ act threshold" --> W
     W -- "recordAlert" --> AM
     W -- "submit + confirm ban" --> MS
-    MS -- "execute: ban(sender)" --> AM
+    MS -- "execute: ban(suspect)" --> AM
     MON & W --> SSE
     SSE -- "live events" --> UI
     DB -- "REST" --> UI
@@ -60,11 +61,15 @@ flowchart LR
 
 1. **Watch.** The monitor polls the node's pending-transaction filter (falling back to the pending
    block) and picks up each transaction before it is mined.
-2. **Score.** Each transaction goes to the inference service, which returns a risk score in 0-1 and
-   the reasons behind it.
-3. **Record.** If the score is at or above the threshold (default `0.8`), the alert is saved, pushed
-   live to the dashboard and appended to the on-chain `AlertManager` log.
-4. **Govern.** The backend proposes `ban(sender)` to the multisig and adds its own vote. The ban only
+2. **Score.** The backend adds cheap on-chain context (base fee, whether the callee is a contract and how
+   big it is, how busy it is in the latest block, and for approvals/transfers who receives the rights or
+   assets). The inference service returns a risk score in 0-1, the reasons, and the **suspect**: the
+   likely bad actor, which is not always the signer.
+3. **Two tiers.** Thresholds ship with the model and are set from measured false-positive rates on random
+   mainnet traffic:
+   - **act** (~0.1% false positives): the alert is saved, logged on-chain in `AlertManager`, and a ban is proposed;
+   - **review** (~1% false positives): the alert is saved and shown for a human; nothing is written on-chain.
+4. **Govern.** The backend proposes `ban(suspect)` to the multisig and adds its own vote. The ban only
    takes effect once `M` owners have confirmed and someone executes it.
 
 ### Detection to ban, step by step
@@ -84,17 +89,18 @@ sequenceDiagram
     A->>N: broadcast transaction
     M->>N: poll pending filter
     N-->>M: tx hash
-    M->>I: POST /predict (value, calldata, gas, gas price, to)
-    I-->>M: score 0.999, reasons [ml_model, high_value]
-    M-->>UI: SSE "alert"
-    M->>AM: recordAlert(txHash, sender, reasons, score)
+    M->>N: context: code at `to` and spender, base fee, latest block
+    M->>I: POST /predict (tx fields + context)
+    I-->>M: score 0.996, reasons [ml_model, third_party_pull], suspect, thresholds
+    M-->>UI: SSE "alert" (score ≥ act threshold)
+    M->>AM: recordAlert(txHash, suspect, reasons, score)
     M-->>UI: SSE "alert_recorded"
-    M->>MS: submitTransaction(AlertManager, ban(sender))
+    M->>MS: submitTransaction(AlertManager, ban(suspect))
     M->>MS: confirmTransaction(id) (the backend's vote, 1 of M)
     M-->>UI: SSE "proposal_submitted", "proposal_confirmed"
     O->>MS: confirmTransaction(id), from the dashboard via wallet
     O->>MS: executeTransaction(id)
-    MS->>AM: ban(sender)
+    MS->>AM: ban(suspect)
     M-->>UI: SSE "proposal_executed" (status: banned)
 ```
 
@@ -105,29 +111,37 @@ happen without a human. In production those signatures come from owners' wallets
 
 ```mermaid
 flowchart TB
-    TX["Pending transaction"] --> F["features.py<br/>log value in ETH, log calldata bytes,<br/>log gas, log gas price, is contract creation"]
-    TX --> R["rules.py<br/>deterministic checks"]
-    F --> ML["MLP 32-16-1<br/>numpy forward pass"]
+    TX["Pending transaction<br/>+ on-chain context"] --> F["features.py · 30 features<br/>call type, third-party pull, zero-amount transfer,<br/>fee premium over base fee, sender nonce,<br/>callee/spender code size and nonce, callee popularity"]
+    TX --> R["rules.py<br/>measured signals + known-malicious list"]
+    F --> ML["Gradient-boosted trees<br/>600 trees, depth 4 · pure-Python inference"]
     ML --> MS1["model score"]
     R --> NOR["noisy-OR of rule weights"]
     NOR --> RS["rule score"]
     MS1 & RS --> MAX{"final score =<br/>max(model, rules)"}
-    MAX -- "≥ threshold" --> FLAG["Flag + reasons"]
-    MAX -- "< threshold" --> PASS["Allow"]
+    MAX -- "≥ act (0.989)" --> ACT["Alert · log on-chain · propose ban"]
+    MAX -- "≥ review (0.16)" --> REV["Needs review (human)"]
+    MAX -- "below" --> PASS["Allow"]
 ```
 
-| Rule | Weight | Fires when |
-|---|---|---|
-| `unlimited_approval` | 0.85 | ERC-20 `approve(spender, 2^256-1)` |
-| `approval_for_all` | 0.85 | `setApprovalForAll(operator, true)` |
-| `high_value` | 0.70 | value ≥ `RULE_HIGH_VALUE_ETH` (default 50 ETH) |
-| `permit_signature` | 0.50 | EIP-2612 `permit(...)` submitted on-chain |
-| `gas_price_outlier` | 0.45 | gas price ≥ `RULE_HIGH_GAS_PRICE_GWEI` (default 500) |
-| `transfer_from` | 0.40 | `transferFrom` moving third-party tokens |
-| `contract_creation` | 0.20 | contract deployment |
+Every rule was **measured** on the evaluation data. A rule may trigger an alert on its own only if it
+fires on ≤ 0.1% of random mainnet traffic; the rest are signals that explain a score but cannot cross
+the act threshold alone.
 
-Taking the maximum means a confident rule can flag something the model misses. Every flag carries
-human-readable reasons, which the dashboard shows when you open an alert.
+| Rule | Weight | Recall on phishing | Fires on random traffic | Role |
+|---|---|---|---|---|
+| `known_malicious_address` | 0.999 | 1.3%* | 0.01% | can alert alone |
+| `third_party_pull` (transferFrom of someone else's assets) | 0.6 | 48% | 0.47% | signal |
+| `payable_argless_call` (ETH to `claim()`-style function) | 0.5 | 27% | 0.80% | signal |
+| `zero_value_transfer` (address poisoning) | 0.6 | 0% | 0.03% | signal |
+| `unlimited_approval_to_eoa` | 0.5 | n/a** | 0.12% | signal |
+| `high_value`, `proxy_upgrade` | 0.3 | < 3% | ≤ 0.14% | signal |
+
+\* Partly circular: both the address list and PTXPhish come from Etherscan labels.
+\*\* PTXPhish labels the drain transaction, not the victim's approval, so this rule cannot be measured on it.
+
+The v1 rules (unlimited approval 0.85, approval-for-all 0.85, high value 0.7, gas outliers) were removed as
+triggers: on real data they fired on **0 phishing transactions** and on thousands of ordinary DEX
+approvals and NFT listings.
 
 ### Ban proposal lifecycle
 
@@ -147,6 +161,74 @@ stateDiagram-v2
         Confirm/revoke after execution is rejected.
     end note
 ```
+
+## Detection model
+
+Trained and evaluated on **real Ethereum mainnet transactions**. Full numbers:
+[`inference_service/research/REPORT.md`](inference_service/research/REPORT.md) and
+[`CONFIDENCE.md`](inference_service/research/CONFIDENCE.md).
+
+**Data** (37,422 transactions, blocks 12.98M to 20.41M, August 2021 to mid 2024)
+- 4,998 ground-truth **phishing** transactions in 11 categories from
+  [PTXPhish](https://github.com/HypoopyH/PTXPhish) (Chen et al., *Dissecting Payload-based Transaction
+  Phishing on Ethereum*, NDSS 2025). These are mostly the *execution* of a scam (the drain after a phishing
+  approval, ETH sent to a fake `claim()`, a free NFT order fill, address-poisoning transfers).
+- 8,664 benign transactions from PTXPhish (influencer and developer wallets).
+- 23,760 **random transactions from the same blocks** as the phishing ones, which is what the monitor sees
+  all day. They also cancel out gas-price eras.
+- Context for each transaction fetched from archive nodes **at the block before it**, so nothing from the
+  future leaks into training.
+
+**Evaluation**: grouped 5-fold cross-validation where test folds only contain scam counterparties the
+model never saw in training, plus a time split (train on older blocks, test on newer ones). The model
+and both thresholds were chosen by a rule fixed in advance: maximise recall at a 0.1% false-positive rate
+on random traffic.
+
+| Metric (unseen scammers) | Estimate | 95% CI |
+|---|---|---|
+| ROC-AUC | 0.982 | 0.957 – 0.998 |
+| PR-AUC | 0.950 | 0.903 – 0.984 |
+| **Review tier**: recall at 1% false positives on random traffic | **0.90** | 0.82 – 0.96 |
+| **Act tier**: recall at 0.1% false positives on random traffic | **0.49** | 0.33 – 0.71 |
+| Act tier, time split (newer blocks) | 0.59 | |
+
+Intervals come from a cluster bootstrap over 18,824 counterparty groups. At mainnet volume
+(~1.2M transactions/day), 0.1% and 1% correspond to roughly 1,200 and 12,000 alerts a day if every
+transaction were scored, which is why acting automatically is reserved for the strict tier.
+
+**What it replaced.** The v1 model was trained on synthetic data. On this real data it scored
+**ROC-AUC 0.41 (worse than chance)**, caught 4.5% of phishing at its 0.8 threshold and flagged 7.8% of
+random traffic; with the v1 rules added the false-positive rate reached 14%.
+
+| Phishing category (count) | Act | Review or act |
+|---|---|---|
+| Wallet function (806) | 0.77 | 1.00 |
+| Approve drains (1,247) | 0.64 | 0.99 |
+| Permit drains (814) | 0.62 | 0.81 |
+| Proxy upgrade (108) | 0.55 | 1.00 |
+| SetApprovalForAll drains (508) | 0.50 | 0.95 |
+| Airdrop function (788) | 0.25 | 0.94 |
+| Free buy order (464) | 0.08 | 0.66 |
+| Fake token / zero-value / dust transfers (226) | 0.00 | 0.64 – 0.76 |
+| Bulk transfer (37) | 0.00 | 0.00 |
+
+Address poisoning and order-fill scams look almost identical to normal traffic at the single-transaction
+level, so they reach the review tier at best. The demo includes them on purpose.
+
+**Reproduce**
+
+```bash
+cd inference_service
+pip install -r requirements-train.txt pandas openpyxl
+python research/build_dataset.py      # ~90k archive RPC calls, cached and resumable (~1 h on free endpoints)
+python research/train_real.py         # trains, evaluates, writes model.json + research/REPORT.md
+python research/experiments.py && python research/confidence.py   # ensembles + confidence intervals
+python research/build_denylist.py     # data/known_malicious.txt from Forta's MIT-licensed labels
+```
+
+PTXPhish has no license file, so it is downloaded at build time and never committed (`research/data/` is
+git-ignored). The known-malicious list comes from
+[Forta labelled-datasets](https://github.com/forta-network/labelled-datasets) (MIT).
 
 ## Quick start
 
@@ -196,7 +278,7 @@ For local runs, `OPERATOR_PK` is Hardhat account #0 (the deployer). Set Hardhat 
 | Component | Path | Stack | Role |
 |---|---|---|---|
 | Contracts | `contracts/` | Solidity 0.8.24, Hardhat | `MultiSigWallet` (M-of-N governance), `AlertManager` (audit log + ban list) |
-| Inference | `inference_service/` | FastAPI, numpy | Scores transactions. The model is trained with scikit-learn and exported to JSON, so no pickle and no ML framework at runtime |
+| Inference | `inference_service/` | FastAPI, numpy | Scores transactions with gradient-boosted trees trained on real phishing data (scikit-learn), exported to JSON: no pickle and no ML framework at runtime |
 | Backend | `backend/` | FastAPI, web3.py 7, SQLite (WAL) | Mempool monitor, chain writer, auth, REST + SSE API, optionally serves the UI |
 | Dashboard | `frontend/` | Vite, React 18, TypeScript, ethers v6 | Landing page, attack lab with live pipeline tracker, alerts, multisig governance |
 
@@ -207,7 +289,8 @@ For local runs, `OPERATOR_PK` is Hardhat account #0 (the deployer). Set Hardhat 
 contracts/            MultiSigWallet.sol, AlertManager.sol
 test/                 Hardhat contract tests
 scripts/              deploy_all.js, render-entrypoint.sh, healthcheck.js
-inference_service/    features.py, rules.py, model.py, server.py, train.py, model.json, tests/
+inference_service/    features.py, rules.py, model.py, server.py, model.json, data/known_malicious.txt, tests/
+inference_service/research/   build_dataset.py, train_real.py, experiments.py, confidence.py, REPORT.md
 backend/app/          main.py (API), monitor.py, chain.py, scoring.py, security.py, db.py, events.py, config.py, cli.py
 backend/tests/        API, auth, monitor and broadcaster tests
 frontend/src/         App.tsx, components/, pipeline.ts, api.ts, wallet.ts
@@ -275,7 +358,7 @@ Full lists with comments are in [`backend/.env.example`](backend/.env.example) a
 | `APP_ENV` | `development` | `production` enforces the secret and CORS rules above |
 | `RPC_URL` | `http://127.0.0.1:8545` | node that exposes its mempool |
 | `OPERATOR_PK` | none | backend hot key: multisig owner + AlertManager reporter. Without it the backend is read-only |
-| `THRESH` | `0.8` | flag threshold |
+| `THRESH` / `REVIEW_THRESH` | from the model | act and review thresholds; leave unset to use the measured ones shipped in `model.json` |
 | `MEMPOOL_SOURCE` | `pending_filter` | or `pending_block` |
 | `AUTO_PROPOSE_BAN` / `RECORD_ALERTS_ONCHAIN` / `AUTO_CONFIRM_OWN_PROPOSALS` | `true` | chain actions on each alert |
 | `INFERENCE_URL`, `INFERENCE_API_KEY` | local, none | inference endpoint and optional shared key |
@@ -339,9 +422,15 @@ can't run the always-on monitor, long-lived SSE streams or the SQLite file.
 
 ## Limitations
 
-- **The model is trained on synthetic data.** Its 0.9997 ROC-AUC on held-out synthetic data only shows
-  the pipeline works. It says nothing about catching real attacks. Retrain `train.py` on labelled
-  historical transactions before relying on the ML score. The rules don't depend on it.
+- **Detection is strong for drains and fake-claim scams, weak for address poisoning and order fills.**
+  See the per-category table. The training data ends mid 2024 and scams evolve: retrain periodically
+  (the pipeline is scripted) and watch the act-tier alert rate.
+- **Labels describe executions, not approvals.** PTXPhish mostly labels the drain transaction, so the
+  model is not trained to catch the victim's original approval. `unlimited_approval_to_eoa` covers that
+  heuristically.
+- **Next step for the strict tier: account history.** Account age, first interaction between sender and
+  recipient, and contract age or verification need an indexer (Etherscan/Blockscout API or your own).
+  That is the most promising way to raise recall at 0.1% false positives beyond ~0.5.
 - **A ban is a registry entry.** It doesn't stop a banned address from sending transactions. Contracts
   and dApps have to check `AlertManager.banned(addr)` themselves.
 - **Mempool visibility depends on your node.** Many hosted RPCs don't expose pending transactions.
@@ -358,8 +447,8 @@ can't run the always-on monitor, long-lived SSE streams or the SQLite file.
 
 ```bash
 npx hardhat test                                   # contracts (13)
-cd inference_service && python -m pytest -q tests  # inference (11)
-cd backend && python -m pytest -q tests            # API, auth, demo mode, monitor, SSE (29)
+cd inference_service && python -m pytest -q tests  # features, model formats, rules, API (19)
+cd backend && python -m pytest -q tests            # API, auth, demo, monitor tiers, suspects, SSE (34)
 cd frontend && npm run build                       # strict TypeScript + production build
 ```
 

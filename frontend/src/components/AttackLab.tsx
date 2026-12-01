@@ -2,7 +2,9 @@ import { ATTACKS, type AttackType, type Run } from "../pipeline";
 import { Check, Code, Drain, Key, Leaf, Spinner } from "../icons";
 import { severity, short } from "../format";
 
-const ICONS: Record<AttackType, typeof Drain> = { high_value: Drain, unlimited_approval: Key, exploit_like: Code, benign: Leaf };
+const ICONS: Record<AttackType, typeof Drain> = {
+  approval_drain: Drain, claim_scam: Key, free_order: Code, address_poisoning: Code, normal_payment: Leaf, token_transfer: Leaf,
+};
 
 export function AttackLab({ runs, busy, disabledReason, onLaunch }: {
   runs: Run[]; busy: AttackType | null; disabledReason: string | null; onLaunch: (t: AttackType) => void;
@@ -42,18 +44,21 @@ export function AttackLab({ runs, busy, disabledReason, onLaunch }: {
 
 function RunCard({ run }: { run: Run }) {
   const meta = ATTACKS.find((a) => a.type === run.launch.type)!;
-  const label = run.outcome === "banned" ? "Banned" : run.outcome === "allowed" ? "Allowed" : run.outcome === "failed" ? "Failed" : "In progress";
+  const label = run.outcome === "banned" ? "Banned" : run.outcome === "allowed" ? "Allowed" : run.outcome === "review" ? "Needs review"
+    : run.outcome === "failed" ? "Failed" : "In progress";
   const active = run.stages.find((s) => s.state === "active");
   const status =
     run.outcome === "failed" ? run.launch.error :
     run.outcome === "banned" ? `Banned through multisig proposal #${run.proposalId} in ${run.elapsed?.toFixed(1)} s from detection. ${run.stages.find((s) => s.key === "flagged")?.detail ?? ""}` :
-    run.outcome === "allowed" ? `Risk score ${run.score?.toFixed(3)} is below the threshold, so the transaction goes through untouched.` :
+    run.outcome === "allowed" ? `Risk score ${run.score?.toFixed(3)} is below the review threshold, so the transaction goes through untouched.` :
+    run.outcome === "review" ? `Risk score ${run.score?.toFixed(3)} is suspicious but below the act threshold: queued for a human, nothing is written on-chain.` :
     active ? `${active.title}… ${active.detail ?? ""}` : "Starting…";
   return (
     <article className={`run ${run.outcome}`}>
       <header className="run-head">
         <strong>{meta.title}</strong>
-        {run.sender && <span className="mono muted small" title={run.sender}>from {short(run.sender)}</span>}
+        {run.suspect && <span className="mono muted small" title={run.suspect}>suspect {short(run.suspect)}{run.suspectRole && run.suspectRole !== "sender" ? ` (${run.suspectRole === "to" ? "contract" : "spender"})` : ""}</span>}
+        {!run.suspect && run.sender && <span className="mono muted small" title={run.sender}>from {short(run.sender)}</span>}
         {run.score !== undefined && <span className={`score small sev-${severity(run.score)}`}>score {run.score.toFixed(3)}</span>}
         <span className={`badge ${run.outcome}`}>{run.outcome === "running" && <Spinner width={12} height={12} />}{label}</span>
       </header>

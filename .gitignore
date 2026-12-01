@@ -22,3 +22,6 @@ backend/data/
 .env.*
 !.env.example
 *.tsbuildinfo
+
+# research datasets (third-party; PTXPhish has no license, never commit)
+inference_service/research/data/

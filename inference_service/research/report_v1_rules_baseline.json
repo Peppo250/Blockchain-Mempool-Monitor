@@ -1,0 +1,207 @@
+{
+  "data": {
+    "rows": 23166,
+    "phishing": 4998,
+    "benign_ptxphish": 8664,
+    "benign_same_block_controls": 9504,
+    "blocks": [
+      12975001,
+      20407763
+    ]
+  },
+  "grouped_cv": {
+    "logreg": {
+      "roc_auc": 0.9712,
+      "pr_auc": 0.9248,
+      "recall@p90": 0.8085,
+      "recall@p95": 0.6809,
+      "precision@0.8": 0.9068,
+      "recall@0.8": 0.8017,
+      "fpr_random_traffic": 0.02988,
+      "false_alerts_per_day": 35859
+    },
+    "logreg+rules": {
+      "roc_auc": 0.9544,
+      "pr_auc": 0.8936,
+      "recall@p90": 0.7733,
+      "recall@p95": 0.6809,
+      "precision@0.8": 0.7153,
+      "recall@0.8": 0.8017,
+      "fpr_random_traffic": 0.09396,
+      "false_alerts_per_day": 112753
+    },
+    "mlp": {
+      "roc_auc": 0.9808,
+      "pr_auc": 0.9555,
+      "recall@p90": 0.8856,
+      "recall@p95": 0.8311,
+      "precision@0.8": 0.976,
+      "recall@0.8": 0.7811,
+      "fpr_random_traffic": 0.00652,
+      "false_alerts_per_day": 7828
+    },
+    "mlp+rules": {
+      "roc_auc": 0.9611,
+      "pr_auc": 0.9112,
+      "recall@p90": 0.7571,
+      "recall@p95": 0.7571,
+      "precision@0.8": 0.7532,
+      "recall@0.8": 0.7811,
+      "fpr_random_traffic": 0.0706,
+      "false_alerts_per_day": 84722
+    },
+    "gbdt": {
+      "roc_auc": 0.9847,
+      "pr_auc": 0.9646,
+      "recall@p90": 0.9152,
+      "recall@p95": 0.8796,
+      "precision@0.8": 0.985,
+      "recall@0.8": 0.7991,
+      "fpr_random_traffic": 0.00431,
+      "false_alerts_per_day": 5177
+    },
+    "gbdt+rules": {
+      "roc_auc": 0.9664,
+      "pr_auc": 0.9197,
+      "recall@p90": 0.7639,
+      "recall@p95": 0.7639,
+      "precision@0.8": 0.7625,
+      "recall@0.8": 0.7991,
+      "fpr_random_traffic": 0.06839,
+      "false_alerts_per_day": 82071
+    }
+  },
+  "temporal": {
+    "logreg": {
+      "roc_auc": 0.9644,
+      "pr_auc": 0.8858,
+      "recall@p90": 0.672,
+      "recall@p95": 0.613,
+      "precision@0.8": 0.9333,
+      "recall@0.8": 0.6381,
+      "fpr_random_traffic": 0.01587,
+      "false_alerts_per_day": 19048
+    },
+    "mlp": {
+      "roc_auc": 0.9863,
+      "pr_auc": 0.9497,
+      "recall@p90": 0.8686,
+      "recall@p95": 0.7641,
+      "precision@0.8": 0.9732,
+      "recall@0.8": 0.6819,
+      "fpr_random_traffic": 0.00233,
+      "false_alerts_per_day": 2801
+    },
+    "gbdt": {
+      "roc_auc": 0.9902,
+      "pr_auc": 0.9594,
+      "recall@p90": 0.9017,
+      "recall@p95": 0.7837,
+      "precision@0.8": 0.985,
+      "recall@0.8": 0.5282,
+      "fpr_random_traffic": 0.0028,
+      "false_alerts_per_day": 3361
+    }
+  },
+  "baseline_v1_model": {
+    "roc_auc": 0.4054,
+    "pr_auc": 0.1726,
+    "recall@p90": 0.0,
+    "recall@p95": 0.0,
+    "precision@0.8": 0.1138,
+    "recall@0.8": 0.0448,
+    "fpr_random_traffic": 0.07818,
+    "false_alerts_per_day": 93813
+  },
+  "baseline_v1_combined": {
+    "roc_auc": 0.5576,
+    "pr_auc": 0.2946,
+    "recall@p90": 0.0,
+    "recall@p95": 0.0,
+    "precision@0.8": 0.0712,
+    "recall@0.8": 0.0448,
+    "fpr_random_traffic": 0.14184,
+    "false_alerts_per_day": 170202
+  },
+  "baseline_v1_rules": {
+    "roc_auc": 0.643,
+    "pr_auc": 0.3692,
+    "recall@p90": 0.0,
+    "recall@p95": 0.0,
+    "precision@0.8": 0.0,
+    "recall@0.8": 0.0,
+    "fpr_random_traffic": 0.06408,
+    "false_alerts_per_day": 76894
+  },
+  "rule_hits": {
+    "transfer_from": {
+      "phishing": 2063,
+      "benign": 55,
+      "random_traffic": 50
+    },
+    "gas_price_outlier": {
+      "phishing": 2,
+      "benign": 86,
+      "random_traffic": 69
+    },
+    "high_value": {
+      "phishing": 8,
+      "benign": 126,
+      "random_traffic": 21
+    },
+    "unlimited_approval": {
+      "phishing": 0,
+      "benign": 923,
+      "random_traffic": 436
+    },
+    "approval_for_all": {
+      "phishing": 0,
+      "benign": 260,
+      "random_traffic": 173
+    },
+    "contract_creation": {
+      "phishing": 0,
+      "benign": 536,
+      "random_traffic": 12
+    },
+    "permit_signature": {
+      "phishing": 0,
+      "benign": 2,
+      "random_traffic": 2
+    }
+  },
+  "per_category_recall": {
+    "Airdrop function": 0.829,
+    "Approve": 0.916,
+    "Bulk transfer": 0.0,
+    "Dust value transfer": 0.0,
+    "Fake token transfer": 0.18,
+    "Free buy order": 0.511,
+    "Permit": 0.803,
+    "Proxy upgrade": 0.639,
+    "SetApproveForAll": 0.884,
+    "Wallet function": 0.938,
+    "Zero value transfer": 0.154
+  },
+  "per_category_flag_rate_benign": {
+    "Benign Developer": 0.0028,
+    "Benign KOL": 0.0021,
+    "Same-block control": 0.0043
+  },
+  "temporal_cut_block": 17892593,
+  "chosen": "gbdt",
+  "feature_importance": {
+    "sel_transfer_from": 0.3507,
+    "bare_call": 0.1852,
+    "log_priority_gwei": 0.153,
+    "log_gas_limit": 0.0902,
+    "sel_nft_transfer": 0.0555,
+    "log_calldata_bytes": 0.0528,
+    "log_sender_nonce": 0.0296,
+    "to_is_contract": 0.0264,
+    "log_fee_premium": 0.0144,
+    "log_target_nonce": 0.0104,
+    "log_value_eth": 0.0077,
+    "sel_other_call": 0.0067
+  }
+}

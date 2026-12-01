@@ -1,10 +1,10 @@
 """FastAPI application for the Blockchain Mempool Monitor."""
 
 import asyncio
-import itertools
 import logging
 import random
 import secrets
+import threading
 from pathlib import Path
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from web3 import Web3
 
-from . import security
+from . import security, simulation
 from .chain import ChainError, ChainGateway
 from .config import LOCAL_CHAIN_IDS, ConfigError, Settings
 from .db import Database
@@ -61,7 +61,7 @@ class ScoreReq(BaseModel):
 
 
 class SimulateReq(BaseModel):
-    type: Literal["high_value", "unlimited_approval", "exploit_like", "benign"] = "high_value"
+    type: Literal["approval_drain", "claim_scam", "free_order", "address_poisoning", "normal_payment", "token_transfer"] = "approval_drain"
     count: int = Field(1, ge=1, le=5)
 
 
@@ -85,7 +85,6 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
     monitor = MempoolMonitor(s, chain, scorer, db, bus)
     login_limiter = security.RateLimiter(s.login_max_attempts, s.login_window_seconds)
     run_monitor = s.monitor_enabled if start_monitor is None else start_monitor
-    sim_counter = itertools.count()
     demo_limiter = security.RateLimiter(30, 300)
     sim_limiter = security.RateLimiter(s.sim_rate_per_minute, 60)
 
@@ -108,6 +107,9 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
                 log.warning("could not verify chain id at startup: %s", e)
         if run_monitor:
             monitor.start()
+        if _simulation_allowed():  # pre-age demo accounts while the mempool is still empty
+            threading.Thread(target=lambda: log.info("demo account pool: %d", simulation.prepare(chain.w3)),
+                             name="sim-pool", daemon=True).start()
         yield
         monitor.stop()
         scorer.close()
@@ -221,7 +223,10 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
             info = chain.info()
         except Exception as e:
             raise HTTPException(503, f"chain unavailable: {e}")
-        return {**info, "threshold": s.threshold, "simulationEnabled": _simulation_allowed(), "demo": s.demo_mode,
+        th = scorer.thresholds() if hasattr(scorer, "thresholds") else {}
+        act = s.threshold if s.threshold is not None else th.get("act")
+        review = s.review_threshold if s.review_threshold is not None else th.get("review")
+        return {**info, "threshold": act, "reviewThreshold": review, "simulationEnabled": _simulation_allowed(), "demo": s.demo_mode,
                 "autoProposeBan": s.auto_propose_ban}
 
     @app.get("/api/alerts")
@@ -265,7 +270,7 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
 
     # ------------------------------------------------------------ simulation (dev only)
     def _simulation_allowed() -> bool:
-        if not (s.enable_simulation and s.sim_pks):
+        if not s.enable_simulation:
             return False
         try:
             return chain.chain_id in LOCAL_CHAIN_IDS
@@ -279,46 +284,15 @@ def create_app(settings: Optional[Settings] = None, *, chain: Optional[ChainGate
         if not sim_limiter.hit("global"):
             raise HTTPException(429, "simulation rate limit reached; wait a minute")
         if not _simulation_allowed():
-            raise HTTPException(403, "simulation disabled (requires ENABLE_SIMULATION=true, SIM_PKS and a local chain)")
-        victim = Web3.to_checksum_address("0x" + "11" * 20)
-        senders = [chain.sender_cached(pk) for pk in s.sim_pks]
+            raise HTTPException(403, "simulation disabled (requires ENABLE_SIMULATION=true and a local Hardhat chain)")
         sent = []
         for _ in range(req.count):
-            snd = _fresh_attacker() or senders[next(sim_counter) % len(senders)]
-            if req.type == "benign":  # control case: an ordinary small payment that should NOT be flagged
-                tx = {"to": victim, "value": Web3.to_wei(0.05, "ether"), "data": b"", "gas": 21000,
-                      "gasPrice": Web3.to_wei(20, "gwei")}
-            elif req.type == "high_value":
-                tx = {"to": victim, "value": Web3.to_wei(75, "ether"), "data": b""}
-            elif req.type == "unlimited_approval":
-                spender = victim[2:].lower().rjust(64, "0")
-                tx = {"to": victim, "value": 0, "data": bytes.fromhex("095ea7b3" + spender + "f" * 64)}
-            else:
-                # exploit profile: heavy calldata, high gas limit, aggressive priority bid
-                tx = {"to": victim, "value": Web3.to_wei(2, "ether"), "data": random.randbytes(2048), "gas": 2_000_000,
-                      "gasPrice": Web3.to_wei(300, "gwei")}
-            sent.append(_send_raw(snd, tx))
+            try:
+                sent.append(simulation.run(chain.w3, req.type)["tx"])
+            except Exception as e:
+                raise HTTPException(502, f"simulation failed: {e}")
         log.warning("user=%s ran simulation %s x%d", user["username"], req.type, req.count)
         return {"sent": sent}
-
-    def _fresh_attacker():
-        """On a Hardhat chain, mint a brand-new funded account per simulation so every click shows the
-        full catch -> propose -> ban flow instead of 'already banned'. Returns None on other dev chains."""
-        try:
-            snd = chain.sender_for("0x" + secrets.token_hex(32))
-            chain.w3.provider.make_request("hardhat_setBalance", [snd.address, hex(Web3.to_wei(1000, "ether"))])
-            return snd
-        except Exception:
-            return None
-
-    def _send_raw(snd, tx: dict) -> str:
-        w3 = chain.w3
-        with snd._lock:
-            nonce = w3.eth.get_transaction_count(snd.address, "pending")
-            full = {"chainId": w3.eth.chain_id, "nonce": nonce, "gas": tx.get("gas", 300_000),
-                    "gasPrice": tx.get("gasPrice", w3.eth.gas_price), "to": tx["to"], "value": tx["value"], "data": tx["data"]}
-            h = w3.eth.send_raw_transaction(snd.acct.sign_transaction(full).raw_transaction)
-        return "0x" + h.hex().removeprefix("0x")
 
     # ------------------------------------------------------------ SSE
     @app.get("/sse/alerts")

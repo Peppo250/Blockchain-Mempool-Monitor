@@ -5,7 +5,7 @@ export interface Session { token: string; role: Role; username: string; expires_
 
 export interface Reason { rule: string; score: number; detail: string }
 export interface Alert {
-  id: number; tx_hash: string; sender: string; recipient: string | null; value_wei: string;
+  id: number; tx_hash: string; sender: string; suspect: string | null; suspect_role: string | null; recipient: string | null; value_wei: string;
   score: number; model_score: number | null; rule_score: number | null; reasons: Reason[];
   source: string; status: string; proposal_id: number | null; onchain_tx: string | null;
   error: string | null; created_by: string | null; created_at: number;
@@ -15,14 +15,14 @@ export interface Proposal {
   required: number; action: string | null; target: string | null; confirmed_by: string[];
 }
 export interface ChainConfig {
-  chainId: number; blockNumber: number; threshold: number; simulationEnabled: boolean; autoProposeBan: boolean; demo?: boolean;
+  chainId: number; blockNumber: number; threshold: number | null; reviewThreshold?: number | null; simulationEnabled: boolean; autoProposeBan: boolean; demo?: boolean;
   multisig: { address: string; owners: string[]; required: number; abi: unknown[] };
   alertManager: { address: string; abi: unknown[]; alertsCount: number };
   operator: { address: string | null; isOwner: boolean; isReporter: boolean };
 }
 export interface Stats {
   total: number; last_24h: number; by_status: Record<string, number>; subscribers: number;
-  monitor: { scored: number; flagged: number; errors: number; running: boolean; last_poll: number };
+  monitor: { scored: number; flagged: number; review?: number; errors: number; running: boolean; last_poll: number };
 }
 export interface StreamEvent { event: string; ts: number; data: Record<string, unknown> }
 

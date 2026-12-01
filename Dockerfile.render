@@ -34,6 +34,7 @@ RUN pip install -r backend-requirements.txt -r inference-requirements.txt
 COPY --from=chain /app/chain /app/chain
 COPY inference_service/features.py inference_service/rules.py inference_service/model.py \
      inference_service/server.py inference_service/model.json /app/inference/
+COPY inference_service/data/known_malicious.txt /app/inference/data/known_malicious.txt
 COPY backend/app /app/backend/app
 COPY --from=ui /src/dist /app/ui
 COPY scripts/render-entrypoint.sh /app/entrypoint.sh
@@ -41,7 +42,7 @@ COPY scripts/render-entrypoint.sh /app/entrypoint.sh
 RUN useradd --create-home --uid 10001 app \
  && mkdir -p /app/backend/artifacts /app/backend/data \
  && chown -R app:app /app/backend /app/chain \
- && chmod +x /app/entrypoint.sh
+ && sed -i 's/\r$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
 USER app
 EXPOSE 10000
 CMD ["/app/entrypoint.sh"]

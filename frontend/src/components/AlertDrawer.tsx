@@ -48,7 +48,9 @@ export function AlertDrawer({ alert, threshold, onClose }: { alert: Alert; thres
 
         <h3>Transaction</h3>
         <dl className="kv">
-          <dt>Sender</dt><dd className="mono">{alert.sender}</dd>
+          <dt>Suspect</dt><dd className="mono">{alert.suspect ?? alert.sender}
+            <span className="muted small"> ({alert.suspect_role === "to" ? "contract the victim paid" : alert.suspect_role === "target" ? "spender granted rights" : "transaction signer"})</span></dd>
+          <dt>Signed by</dt><dd className="mono">{alert.sender}</dd>
           <dt>Recipient</dt><dd className="mono">{alert.recipient ?? "—"}</dd>
           <dt>Value</dt><dd>{eth(alert.value_wei)}</dd>
           <dt>Tx hash</dt><dd className="mono">{alert.tx_hash}</dd>

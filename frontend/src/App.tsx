@@ -15,7 +15,7 @@ import { Governance } from "./components/Governance";
 
 const REFRESH_ON = new Set(["alert", "alert_recorded", "alert_error", "proposal_submitted", "proposal_confirmed", "proposal_executed"]);
 const MAX_EVENTS = 400;
-const MAX_RUNS = 4;
+const MAX_RUNS = 6;
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(loadSession);
@@ -76,8 +76,10 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
   }, [session.expires_at, onLogout]);
 
   const threshold = cfg?.threshold ?? 0.8;
+  const reviewThreshold = cfg?.reviewThreshold ?? threshold;
   const required = cfg?.multisig.required ?? 2;
-  const runs = useMemo(() => buildRuns(launches, events, threshold, required).reverse(), [launches, events, threshold, required]);
+  const runs = useMemo(() => buildRuns(launches, events, threshold, required, reviewThreshold).reverse(),
+    [launches, events, threshold, required, reviewThreshold]);
   const isOwner = useMemo(
     () => !!(wallet && cfg?.multisig.owners.some((o) => o.toLowerCase() === wallet.address.toLowerCase())), [wallet, cfg]);
   const wrongChain = !!(wallet && cfg && wallet.chainId !== cfg.chainId);
@@ -139,7 +141,9 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
         <Tile label="Transactions scored" value={stats?.monitor.scored} />
         <Tile label="Flagged" value={stats?.monitor.flagged} />
         <Tile label="Addresses banned" value={stats ? stats.by_status.banned ?? 0 : undefined} tone="ok" />
-        <Tile label="Flag threshold" value={cfg ? cfg.threshold.toFixed(2) : undefined} hint="score needed to raise an alert" />
+        <Tile label="Needs review" value={stats?.monitor.review} tone="warn" hint="scored between the review and act thresholds" />
+        <Tile label="Act / review threshold" value={cfg?.threshold != null ? `${cfg.threshold.toFixed(3)} / ${(cfg.reviewThreshold ?? cfg.threshold).toFixed(2)}` : undefined}
+          hint="act: ~0.1% false alarms on mainnet traffic, logs on-chain and proposes a ban. review: ~1%, human triage only" />
         {!!stats?.monitor.errors && <Tile label="Monitor errors" value={stats.monitor.errors} tone="warn" />}
       </section>
 
@@ -189,14 +193,15 @@ function AlertsTable({ alerts, onOpen }: { alerts: Alert[] | null; onOpen: (a: A
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th>Detected</th><th>Sender</th><th>Value</th><th>Score</th><th>Why</th><th>Status</th></tr></thead>
+        <thead><tr><th>Detected</th><th>Suspect</th><th>Value</th><th>Score</th><th>Why</th><th>Status</th></tr></thead>
         <tbody>
           {alerts.map((a) => (
             <tr key={a.id} tabIndex={0} className="clickable" onClick={() => onOpen(a)}
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen(a))}
               aria-label={`Alert ${a.id}, score ${a.score.toFixed(3)}, ${statusLabel(a.status)}`}>
               <td className="nowrap">{ago(a.created_at)}</td>
-              <td className="mono" title={a.sender}>{short(a.sender)}</td>
+              <td className="mono" title={`suspect ${a.suspect ?? a.sender} (signed by ${a.sender})`}>{short(a.suspect ?? a.sender)}
+                {a.suspect_role && a.suspect_role !== "sender" && <span className="muted small"> {a.suspect_role === "to" ? "contract" : "spender"}</span>}</td>
               <td className="nowrap">{eth(a.value_wei)}</td>
               <td><ScoreCell score={a.score} /></td>
               <td>{a.reasons.map((r) => <span key={r.rule} className="tag" title={r.detail}>{ruleLabel(r.rule)}</span>)}</td>

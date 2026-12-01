@@ -19,6 +19,7 @@ module.exports = {
     hardhat: {
       chainId: 31337,
       ...(runningNode && intervalMs > 0 ? { mining: { auto: false, interval: intervalMs, mempool: { order: "fifo" } } } : {}),
+      initialBaseFeePerGas: 20_000_000_000, // mainnet-like; scripts/basefee-keeper.js holds it there on the demo chain
     },
     localhost: { url: process.env.LOCAL_RPC_URL || "http://127.0.0.1:8545", chainId: 31337 },
     ...(SEPOLIA_RPC_URL && DEPLOYER_PK

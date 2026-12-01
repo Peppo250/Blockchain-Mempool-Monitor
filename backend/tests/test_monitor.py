@@ -91,3 +91,35 @@ def test_broadcaster_fanout_and_backpressure():
         bus.unsubscribe(q)
         assert bus.subscriber_count == 0
     asyncio.run(run())
+
+
+def test_victim_signed_scam_bans_the_contract_not_the_victim(app, scorer, chain):
+    """Fake claim()/airdrop scams are signed by the victim: the ban must target the scam contract."""
+    from web3 import Web3
+    scam = Web3.to_checksum_address("0x" + "5c" * 20)
+    victim = Web3.to_checksum_address(ATTACKER)
+    scorer.next_score, scorer.suspect, scorer.suspect_role = 0.97, scam, "to"
+    alert = app.state.monitor.process_tx(_tx(sender=victim, to=scam))
+    _run_worker(app.state.monitor)
+    stored = app.state.db.get_alert(alert["id"])
+    assert stored["suspect"] == scam and stored["suspect_role"] == "to" and stored["sender"] == victim
+    assert chain.proposals[0].target == scam
+    assert chain.recorded[0][1] == scam
+
+
+def test_review_tier_alerts_without_chain_action(app, scorer, chain, settings):
+    """Between the model's review and act thresholds: stored for a human, nothing written on-chain."""
+    settings.threshold = None
+    orig = scorer.score
+    scorer.score = lambda **kw: {**orig(**kw), "thresholds": {"act": 0.99, "review": 0.2}}
+    scorer.next_score = 0.6
+    a = app.state.monitor.process_tx(_tx(h="0x" + "0a" * 32))
+    _run_worker(app.state.monitor)
+    assert a["status"] == "review" and chain.proposals == [] and chain.recorded == []
+    scorer.next_score = 0.995
+    b = app.state.monitor.process_tx(_tx(h="0x" + "0b" * 32))
+    _run_worker(app.state.monitor)
+    assert b["status"] == "flagged" and len(chain.proposals) == 1
+    scorer.next_score = 0.1
+    assert app.state.monitor.process_tx(_tx(h="0x" + "0c" * 32)) is None
+    assert app.state.monitor.stats["review"] == 1 and app.state.monitor.stats["flagged"] == 1

@@ -32,6 +32,8 @@ else:
     raise SystemExit("hardhat node did not start")
 PY
 
+node scripts/basefee-keeper.js > /tmp/basefee.log 2>&1 &
+
 echo "[boot] deploying contracts"
 ARTIFACTS_OUT_DIR=/app/backend/artifacts node_modules/.bin/hardhat run scripts/deploy_all.js --network localhost
 

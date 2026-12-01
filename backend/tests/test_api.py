@@ -86,7 +86,7 @@ def test_invalid_address(client):
 
 
 def test_simulation_disabled_by_default(client):
-    assert client.post("/api/simulate", json={"type": "high_value"}, headers=login(client)).status_code == 403
+    assert client.post("/api/simulate", json={"type": "approval_drain"}, headers=login(client)).status_code == 403
 
 
 def test_security_headers(client):
@@ -95,7 +95,7 @@ def test_security_headers(client):
     assert r.headers["x-frame-options"] == "DENY"
 
 
-@pytest.mark.parametrize("field,value", [("jwt_secret", ""), ("jwt_secret", "short"), ("threshold", 1.5),
+@pytest.mark.parametrize("field,value", [("jwt_secret", ""), ("jwt_secret", "short"), ("threshold", 1.5), ("review_threshold", 0.0),
                                          ("mempool_source", "x")])
 def test_config_validation(field, value):
     s = Settings(); s.app_env = "production"; s.jwt_secret = "y" * 40

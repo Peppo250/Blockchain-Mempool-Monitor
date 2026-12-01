@@ -1,0 +1,411 @@
+{
+  "data": {
+    "rows": 37422,
+    "phishing": 4998,
+    "benign_ptxphish": 8664,
+    "benign_same_block_controls": 23760,
+    "blocks": [
+      12975001,
+      20407763
+    ]
+  },
+  "grouped_cv": {
+    "logreg": {
+      "recall@fpr0.1%": 0.3415,
+      "roc_auc": 0.9737,
+      "pr_auc": 0.9143,
+      "recall@p90": 0.8227,
+      "recall@p95": 0.7433,
+      "precision@0.8": 0.8736,
+      "recall@0.8": 0.8391,
+      "fpr_random_traffic": 0.0186,
+      "false_alerts_per_day": 22323
+    },
+    "logreg+rules": {
+      "recall@fpr0.1%": 0.3415,
+      "roc_auc": 0.9735,
+      "pr_auc": 0.9139,
+      "recall@p90": 0.8225,
+      "recall@p95": 0.7433,
+      "precision@0.8": 0.8723,
+      "recall@0.8": 0.8391,
+      "fpr_random_traffic": 0.01881,
+      "false_alerts_per_day": 22576
+    },
+    "mlp": {
+      "recall@fpr0.1%": 0.4758,
+      "roc_auc": 0.9872,
+      "pr_auc": 0.9485,
+      "recall@p90": 0.8868,
+      "recall@p95": 0.8559,
+      "precision@0.8": 0.9771,
+      "recall@0.8": 0.8097,
+      "fpr_random_traffic": 0.00324,
+      "false_alerts_per_day": 3889
+    },
+    "mlp+rules": {
+      "recall@fpr0.1%": 0.4758,
+      "roc_auc": 0.9853,
+      "pr_auc": 0.9409,
+      "recall@p90": 0.8577,
+      "recall@p95": 0.8383,
+      "precision@0.8": 0.9752,
+      "recall@0.8": 0.8097,
+      "fpr_random_traffic": 0.00349,
+      "false_alerts_per_day": 4192
+    },
+    "gbdt": {
+      "recall@fpr0.1%": 0.4916,
+      "roc_auc": 0.9792,
+      "pr_auc": 0.9465,
+      "recall@p90": 0.9064,
+      "recall@p95": 0.8792,
+      "precision@0.8": 0.9879,
+      "recall@0.8": 0.7369,
+      "fpr_random_traffic": 0.00181,
+      "false_alerts_per_day": 2172
+    },
+    "gbdt+rules": {
+      "recall@fpr0.1%": 0.4916,
+      "roc_auc": 0.9775,
+      "pr_auc": 0.9376,
+      "recall@p90": 0.8477,
+      "recall@p95": 0.8477,
+      "precision@0.8": 0.9858,
+      "recall@0.8": 0.7369,
+      "fpr_random_traffic": 0.00206,
+      "false_alerts_per_day": 2475
+    },
+    "gbdt_d4": {
+      "recall@fpr0.1%": 0.493,
+      "roc_auc": 0.9821,
+      "pr_auc": 0.9504,
+      "recall@p90": 0.9152,
+      "recall@p95": 0.8896,
+      "precision@0.8": 0.9848,
+      "recall@0.8": 0.7657,
+      "fpr_random_traffic": 0.00227,
+      "false_alerts_per_day": 2727
+    },
+    "gbdt_d4+rules": {
+      "recall@fpr0.1%": 0.493,
+      "roc_auc": 0.9803,
+      "pr_auc": 0.9417,
+      "recall@p90": 0.8541,
+      "recall@p95": 0.8541,
+      "precision@0.8": 0.9833,
+      "recall@0.8": 0.7657,
+      "fpr_random_traffic": 0.00244,
+      "false_alerts_per_day": 2929
+    },
+    "gbdt_d5": {
+      "recall@fpr0.1%": 0.477,
+      "roc_auc": 0.9835,
+      "pr_auc": 0.9529,
+      "recall@p90": 0.9184,
+      "recall@p95": 0.8906,
+      "precision@0.8": 0.9838,
+      "recall@0.8": 0.7755,
+      "fpr_random_traffic": 0.00257,
+      "false_alerts_per_day": 3081
+    },
+    "gbdt_d5+rules": {
+      "recall@fpr0.1%": 0.477,
+      "roc_auc": 0.9817,
+      "pr_auc": 0.944,
+      "recall@p90": 0.8585,
+      "recall@p95": 0.8571,
+      "precision@0.8": 0.9823,
+      "recall@0.8": 0.7755,
+      "fpr_random_traffic": 0.00274,
+      "false_alerts_per_day": 3283
+    }
+  },
+  "temporal": {
+    "logreg": {
+      "recall@fpr0.1%": 0.3723,
+      "roc_auc": 0.9769,
+      "pr_auc": 0.8915,
+      "recall@p90": 0.7375,
+      "recall@p95": 0.6675,
+      "precision@0.8": 0.9157,
+      "recall@0.8": 0.7263,
+      "fpr_random_traffic": 0.01097,
+      "false_alerts_per_day": 13167
+    },
+    "mlp": {
+      "recall@fpr0.1%": 0.4924,
+      "roc_auc": 0.991,
+      "pr_auc": 0.9474,
+      "recall@p90": 0.8496,
+      "recall@p95": 0.794,
+      "precision@0.8": 0.9727,
+      "recall@0.8": 0.6516,
+      "fpr_random_traffic": 0.002,
+      "false_alerts_per_day": 2394
+    },
+    "gbdt": {
+      "recall@fpr0.1%": 0.4495,
+      "roc_auc": 0.9934,
+      "pr_auc": 0.9585,
+      "recall@p90": 0.8799,
+      "recall@p95": 0.7955,
+      "precision@0.8": 0.9928,
+      "recall@0.8": 0.4375,
+      "fpr_random_traffic": 0.00067,
+      "false_alerts_per_day": 798
+    },
+    "gbdt_d4": {
+      "recall@fpr0.1%": 0.5903,
+      "roc_auc": 0.992,
+      "pr_auc": 0.9495,
+      "recall@p90": 0.8059,
+      "recall@p95": 0.7558,
+      "precision@0.8": 0.9921,
+      "recall@0.8": 0.4964,
+      "fpr_random_traffic": 0.00083,
+      "false_alerts_per_day": 998
+    },
+    "gbdt_d5": {
+      "recall@fpr0.1%": 0.6006,
+      "roc_auc": 0.9923,
+      "pr_auc": 0.9542,
+      "recall@p90": 0.8274,
+      "recall@p95": 0.7518,
+      "precision@0.8": 0.994,
+      "recall@0.8": 0.5282,
+      "fpr_random_traffic": 0.00067,
+      "false_alerts_per_day": 798
+    }
+  },
+  "baseline_v1_model": {
+    "recall@fpr0.1%": 0.0004,
+    "roc_auc": 0.432,
+    "pr_auc": 0.11,
+    "recall@p90": 0.0,
+    "recall@p95": 0.0,
+    "precision@0.8": 0.0743,
+    "recall@0.8": 0.0448,
+    "fpr_random_traffic": 0.07538,
+    "false_alerts_per_day": 90455
+  },
+  "baseline_v1_combined": {
+    "roc_auc": 0.5576,
+    "pr_auc": 0.2946,
+    "recall@p90": 0.0,
+    "recall@p95": 0.0,
+    "precision@0.8": 0.0712,
+    "recall@0.8": 0.0448,
+    "fpr_random_traffic": 0.14184,
+    "false_alerts_per_day": 170202
+  },
+  "baseline_v1_rules": {
+    "roc_auc": 0.643,
+    "pr_auc": 0.3692,
+    "recall@p90": 0.0,
+    "recall@p95": 0.0,
+    "precision@0.8": 0.0,
+    "recall@0.8": 0.0,
+    "fpr_random_traffic": 0.06408,
+    "false_alerts_per_day": 76894
+  },
+  "v1_rule_hits": {
+    "transfer_from": {
+      "phishing": 2063,
+      "benign": 55,
+      "random_traffic": 50
+    },
+    "gas_price_outlier": {
+      "phishing": 2,
+      "benign": 86,
+      "random_traffic": 69
+    },
+    "high_value": {
+      "phishing": 8,
+      "benign": 126,
+      "random_traffic": 21
+    },
+    "unlimited_approval": {
+      "phishing": 0,
+      "benign": 923,
+      "random_traffic": 436
+    },
+    "approval_for_all": {
+      "phishing": 0,
+      "benign": 260,
+      "random_traffic": 173
+    },
+    "contract_creation": {
+      "phishing": 0,
+      "benign": 536,
+      "random_traffic": 12
+    },
+    "permit_signature": {
+      "phishing": 0,
+      "benign": 2,
+      "random_traffic": 2
+    }
+  },
+  "new_rules_only": {
+    "recall@fpr0.1%": 0.0136,
+    "roc_auc": 0.8791,
+    "pr_auc": 0.7362,
+    "recall@p90": 0.496,
+    "recall@p95": 0.0128,
+    "precision@0.8": 0.8889,
+    "recall@0.8": 0.0128,
+    "fpr_random_traffic": 0.00025,
+    "false_alerts_per_day": 303
+  },
+  "rule_hits": {
+    "third_party_pull": {
+      "weight": 0.6,
+      "phishing": 2411,
+      "benign": 134,
+      "random_traffic": 134,
+      "recall": 0.4824,
+      "fpr_random_traffic": 0.00564,
+      "can_alert_alone": false
+    },
+    "proxy_upgrade": {
+      "weight": 0.3,
+      "phishing": 108,
+      "benign": 6,
+      "random_traffic": 0,
+      "recall": 0.0216,
+      "fpr_random_traffic": 0.0,
+      "can_alert_alone": false
+    },
+    "high_value": {
+      "weight": 0.3,
+      "phishing": 7,
+      "benign": 106,
+      "random_traffic": 30,
+      "recall": 0.0014,
+      "fpr_random_traffic": 0.00126,
+      "can_alert_alone": false
+    },
+    "payable_argless_call": {
+      "weight": 0.5,
+      "phishing": 1337,
+      "benign": 365,
+      "random_traffic": 206,
+      "recall": 0.2675,
+      "fpr_random_traffic": 0.00867,
+      "can_alert_alone": false
+    },
+    "known_malicious_address": {
+      "weight": 0.95,
+      "phishing": 64,
+      "benign": 4,
+      "random_traffic": 2,
+      "recall": 0.0128,
+      "fpr_random_traffic": 8e-05,
+      "can_alert_alone": true
+    },
+    "unlimited_approval_to_eoa": {
+      "weight": 0.5,
+      "phishing": 0,
+      "benign": 47,
+      "random_traffic": 44,
+      "recall": 0.0,
+      "fpr_random_traffic": 0.00185,
+      "can_alert_alone": false
+    },
+    "zero_value_transfer": {
+      "weight": 0.6,
+      "phishing": 0,
+      "benign": 17,
+      "random_traffic": 14,
+      "recall": 0.0,
+      "fpr_random_traffic": 0.00059,
+      "can_alert_alone": false
+    }
+  },
+  "threshold_table": [
+    {
+      "threshold": 0.5,
+      "precision": 0.9783,
+      "recall": 0.8371,
+      "fpr_random_traffic": 0.00358,
+      "false_alerts_per_day": 4293
+    },
+    {
+      "threshold": 0.7,
+      "precision": 0.9831,
+      "recall": 0.7927,
+      "fpr_random_traffic": 0.00265,
+      "false_alerts_per_day": 3182
+    },
+    {
+      "threshold": 0.8,
+      "precision": 0.9848,
+      "recall": 0.7657,
+      "fpr_random_traffic": 0.00227,
+      "false_alerts_per_day": 2727
+    },
+    {
+      "threshold": 0.9,
+      "precision": 0.9874,
+      "recall": 0.7209,
+      "fpr_random_traffic": 0.00185,
+      "false_alerts_per_day": 2222
+    },
+    {
+      "threshold": 0.95,
+      "precision": 0.9893,
+      "recall": 0.6675,
+      "fpr_random_traffic": 0.00147,
+      "false_alerts_per_day": 1768
+    },
+    {
+      "threshold": 0.98,
+      "precision": 0.9903,
+      "recall": 0.574,
+      "fpr_random_traffic": 0.00114,
+      "false_alerts_per_day": 1364
+    }
+  ],
+  "recall_at_fpr_0.01": {
+    "threshold": 0.1635,
+    "recall": 0.9
+  },
+  "recall_at_fpr_0.001": {
+    "threshold": 0.9885,
+    "recall": 0.493
+  },
+  "per_category_recall": {
+    "Airdrop function": 0.76,
+    "Approve": 0.91,
+    "Bulk transfer": 0.0,
+    "Dust value transfer": 0.0,
+    "Fake token transfer": 0.22,
+    "Free buy order": 0.231,
+    "Permit": 0.792,
+    "Proxy upgrade": 0.981,
+    "SetApproveForAll": 0.937,
+    "Wallet function": 0.888,
+    "Zero value transfer": 0.202
+  },
+  "per_category_flag_rate_benign": {
+    "Benign Developer": 0.0019,
+    "Benign KOL": 0.0002,
+    "Same-block control": 0.0023
+  },
+  "temporal_cut_block": 17848719,
+  "chosen": "gbdt_d4",
+  "feature_importance": {
+    "third_party_pull": 0.4558,
+    "bare_call": 0.1806,
+    "log_to_code_size": 0.0811,
+    "log_gas_limit": 0.0689,
+    "log_priority_gwei": 0.0552,
+    "sel_marketplace": 0.0379,
+    "log_sender_nonce": 0.0308,
+    "sel_upgrade": 0.0214,
+    "log_calldata_bytes": 0.0163,
+    "log_value_eth": 0.013,
+    "log_to_block_count": 0.0109,
+    "log_target_nonce": 0.0071
+  }
+}

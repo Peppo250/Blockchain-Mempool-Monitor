@@ -47,7 +47,9 @@ class Settings:
     monitor_enabled: bool = field(default_factory=lambda: _bool("MONITOR_ENABLED", True))
     mempool_source: str = field(default_factory=lambda: os.getenv("MEMPOOL_SOURCE", "pending_filter"))  # or pending_block
     poll_interval: float = field(default_factory=lambda: float(os.getenv("POLL_INTERVAL", "1.0")))
-    threshold: float = field(default_factory=lambda: float(os.getenv("THRESH", "0.8")))
+    # None -> use the thresholds shipped with the model (act ~0.1% / review ~1% false positives on mainnet traffic)
+    threshold: float | None = field(default_factory=lambda: float(os.environ["THRESH"]) if os.getenv("THRESH") else None)
+    review_threshold: float | None = field(default_factory=lambda: float(os.environ["REVIEW_THRESH"]) if os.getenv("REVIEW_THRESH") else None)
     auto_propose_ban: bool = field(default_factory=lambda: _bool("AUTO_PROPOSE_BAN", True))
     record_onchain: bool = field(default_factory=lambda: _bool("RECORD_ALERTS_ONCHAIN", True))
     auto_confirm_own: bool = field(default_factory=lambda: _bool("AUTO_CONFIRM_OWN_PROPOSALS", True))
@@ -93,8 +95,11 @@ class Settings:
             self.jwt_secret = os.urandom(32).hex()  # ephemeral: tokens die on restart
         if not self.is_dev and len(self.jwt_secret) < 32:
             raise ConfigError("JWT_SECRET must be at least 32 characters")
-        if not 0.0 < self.threshold <= 1.0:
-            raise ConfigError("THRESH must be in (0, 1]")
+        for name, v in (("THRESH", self.threshold), ("REVIEW_THRESH", self.review_threshold)):
+            if v is not None and not 0.0 < v <= 1.0:
+                raise ConfigError(f"{name} must be in (0, 1]")
+        if self.threshold is not None and self.review_threshold is not None and self.review_threshold > self.threshold:
+            raise ConfigError("REVIEW_THRESH must not exceed THRESH")
         if self.mempool_source not in {"pending_filter", "pending_block"}:
             raise ConfigError("MEMPOOL_SOURCE must be pending_filter or pending_block")
         if not self.is_dev and "*" in self.cors_origins:

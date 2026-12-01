@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     tx_hash TEXT NOT NULL,
     sender TEXT NOT NULL,
+    suspect TEXT,
+    suspect_role TEXT,
     recipient TEXT,
     value_wei TEXT NOT NULL DEFAULT '0',
     score REAL NOT NULL,
@@ -40,7 +42,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_tx_source ON alerts(tx_hash, source
 """
 
 ALERT_COLUMNS = (
-    "id", "tx_hash", "sender", "recipient", "value_wei", "score", "model_score", "rule_score",
+    "id", "tx_hash", "sender", "suspect", "suspect_role", "recipient", "value_wei", "score", "model_score", "rule_score",
     "reasons", "source", "status", "proposal_id", "onchain_tx", "error", "created_by", "created_at",
 )
 
@@ -52,6 +54,10 @@ class Database:
         with self.connect() as c:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(SCHEMA)
+            cols = {r[1] for r in c.execute("PRAGMA table_info(alerts)")}
+            for col in ("suspect", "suspect_role"):  # migrate databases created before these columns existed
+                if col not in cols:
+                    c.execute(f"ALTER TABLE alerts ADD COLUMN {col} TEXT")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:

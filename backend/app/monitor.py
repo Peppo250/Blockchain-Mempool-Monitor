@@ -1,7 +1,9 @@
 """Background mempool monitor.
 
 Pipeline per new pending tx:  fetch -> filter (own/ignored/contract traffic) -> score ->
-if score >= threshold: persist alert -> (worker) record on-chain + propose ban via multisig.
+score >= act threshold    -> persist alert -> (worker) record on-chain + propose ban via multisig
+score >= review threshold -> persist alert with status "review" for a human; no on-chain action.
+Thresholds come from the model (measured false-positive rates) unless THRESH / REVIEW_THRESH override them.
 
 Chain writes run on a single worker thread so the polling loop never blocks on receipts and
 the operator key's nonces stay sequential.
@@ -21,6 +23,7 @@ from .chain import ChainError, ChainGateway
 from .config import LOCAL_CHAIN_IDS, Settings
 from .db import Database
 from .events import Broadcaster
+from .context import ContextBuilder
 from .scoring import InferenceClient, InferenceError
 
 log = logging.getLogger("monitor")
@@ -64,7 +67,8 @@ class MempoolMonitor:
         self._seen = LRUSet(settings.seen_cache_size)
         self._in_flight: set[str] = set()  # senders with a ban being proposed right now
         self._filter = None
-        self.stats = {"scored": 0, "flagged": 0, "errors": 0, "last_poll": 0.0, "started_at": 0.0}
+        self._context = ContextBuilder(chain.w3) if hasattr(chain, "w3") else None
+        self.stats = {"scored": 0, "flagged": 0, "review": 0, "errors": 0, "last_poll": 0.0, "started_at": 0.0}
 
         skip = {chain.multisig_address, chain.alert_address}
         if chain.operator:
@@ -105,8 +109,8 @@ class MempoolMonitor:
         return [_hex(h) for h in (block.get("transactions") or [])]
 
     def _run(self) -> None:
-        log.info("monitor started (source=%s threshold=%.2f)", self.s.mempool_source, self.s.threshold)
-        self.bus.publish("monitor_started", {"threshold": self.s.threshold})
+        log.info("monitor started (source=%s threshold=%s)", self.s.mempool_source, self.s.threshold or "model")
+        self.bus.publish("monitor_started", {"threshold": self.s.threshold or "model"})
         backoff = 1.0
         while not self._stop.is_set():
             try:
@@ -140,8 +144,10 @@ class MempoolMonitor:
         tx_hash = _hex(tx.get("hash"))
         gas_price = int(tx.get("maxFeePerGas") or tx.get("gasPrice") or 0)
         try:
-            res = self.scorer.score(value=int(tx.get("value", 0)), input=_hex(tx.get("input")), gas=int(tx.get("gas", 0)),
-                                    gas_price=gas_price, to=to)
+            input_hex = _hex(tx.get("input"))
+            context = self._context.build(tx, input_hex) if self._context else None
+            res = self.scorer.score(value=int(tx.get("value", 0)), input=input_hex, gas=int(tx.get("gas", 0)),
+                                    gas_price=gas_price, to=to, context=context)
         except InferenceError as e:
             self.stats["errors"] += 1
             self.bus.publish("inference_error", {"tx": tx_hash, "error": str(e)})
@@ -151,26 +157,37 @@ class MempoolMonitor:
         self.stats["scored"] += 1
         self.bus.publish("tx_scored", {"tx": tx_hash, "from": sender, "to": to, "value": str(tx.get("value", 0)),
                                        "score": round(score, 4)})
-        if score < self.s.threshold:
+        th = res.get("thresholds") or {}
+        act = self.s.threshold if self.s.threshold is not None else float(th.get("act", 0.8))
+        review = self.s.review_threshold if self.s.review_threshold is not None else float(th.get("review", act))
+        if score < min(act, review):
             return None
-
-        self.stats["flagged"] += 1
+        tier = "flagged" if score >= act else "review"
+        self.stats["flagged" if tier == "flagged" else "review"] += 1
+        suspect = res.get("suspect") or sender
+        try:
+            suspect = Web3.to_checksum_address(suspect)
+        except Exception:
+            suspect = sender
         alert_id = self.db.insert_alert(
-            tx_hash=tx_hash, sender=sender, recipient=to, value_wei=str(tx.get("value", 0)), score=score,
+            tx_hash=tx_hash, sender=sender, suspect=suspect, suspect_role=res.get("suspect_role", "sender"), recipient=to, value_wei=str(tx.get("value", 0)), score=score,
             model_score=res.get("model_score"), rule_score=res.get("rule_score"), reasons=res.get("reasons", []),
-            source="monitor",
+            source="monitor", status=tier,
         )
         if alert_id is None:
             return None
         alert = self.db.get_alert(alert_id)
         self.bus.publish("alert", alert)
+        if tier == "review":
+            return alert  # human triage only: no on-chain record, no ban proposal
         if self.chain.operator and (self.s.record_onchain or self.s.auto_propose_ban):
             self._worker.submit(self._act_on_alert, alert)
         return alert
 
     # ---- chain actions (worker thread) ----
     def _act_on_alert(self, alert: dict) -> None:
-        aid, sender = alert["id"], alert["sender"]
+        aid = alert["id"]
+        sender = alert.get("suspect") or alert["sender"]  # the likely bad actor, not always the signer
         reason = ",".join(r.get("rule", "") for r in alert.get("reasons", [])) or "ml_model"
         try:
             if self.s.record_onchain:

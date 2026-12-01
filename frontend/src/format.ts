@@ -29,11 +29,18 @@ export const RULE_LABELS: Record<string, string> = {
   gas_price_outlier: "Gas price outlier",
   contract_creation: "Contract creation",
   manual: "Manual report",
+  third_party_pull: "Pulls someone else's assets",
+  payable_argless_call: "ETH to claim()-style call",
+  zero_value_transfer: "Zero-value transfer",
+  known_malicious_address: "Known malicious address",
+  unlimited_approval_to_eoa: "Unlimited approval to a wallet",
+  proxy_upgrade: "Proxy upgrade",
 };
 export const ruleLabel = (r: string) => RULE_LABELS[r] ?? r.replace(/_/g, " ");
 
 export const STATUS_LABELS: Record<string, string> = {
   flagged: "Flagged",
+  review: "Needs review",
   recorded: "Recorded on-chain",
   proposed: "Ban proposed",
   banned: "Banned",

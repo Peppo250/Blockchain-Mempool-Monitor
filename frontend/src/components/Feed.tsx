@@ -4,7 +4,7 @@ import { severity, short } from "../format";
 type D = Record<string, unknown>;
 const KINDS: Record<string, { label: string; tone: string; text: (d: D) => string }> = {
   tx_scored: { label: "Scored", tone: "neutral", text: (d) => `${short(String(d.from))} → risk ${Number(d.score).toFixed(3)}` },
-  alert: { label: "Flagged", tone: "danger", text: (d) => `${short(String(d.sender))} scored ${Number(d.score).toFixed(3)}` },
+  alert: { label: "Flagged", tone: "danger", text: (d) => `${short(String(d.suspect ?? d.sender))} scored ${Number(d.score).toFixed(3)}${d.status === "review" ? " (review)" : ""}` },
   alert_recorded: { label: "Logged", tone: "info", text: (d) => `alert #${d.alert_id} written to AlertManager` },
   proposal_submitted: { label: "Proposed", tone: "info", text: (d) => `${d.action} ${short(String(d.target))} · proposal #${d.proposal_id}` },
   proposal_confirmed: { label: "Signed", tone: "info", text: (d) => `proposal #${d.proposal_id} by ${short(String(d.by))}` },

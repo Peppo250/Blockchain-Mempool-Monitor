@@ -75,9 +75,10 @@ class FakeChain:
 
 
 class FakeScorer:
-    def __init__(self): self.next_score = 0.1
+    def __init__(self): self.next_score = 0.1; self.suspect = None; self.suspect_role = "sender"
     def score(self, **kw):
         return {"score": self.next_score, "model_score": self.next_score, "rule_score": 0.0,
+                "suspect": self.suspect, "suspect_role": self.suspect_role,
                 "reasons": [{"rule": "high_value", "score": 0.7, "detail": "test"}], "model_version": "t"}
     def healthy(self): return True
     def close(self): pass
